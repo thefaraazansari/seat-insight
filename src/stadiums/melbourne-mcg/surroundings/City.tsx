@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -11,10 +11,7 @@ import {
   ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
-  IcosahedronGeometry,
-  InstancedMesh,
   MeshStandardMaterial,
-  Object3D,
   PointsMaterial,
   Shape,
   ShapeGeometry,
@@ -22,6 +19,9 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { useStadium } from '../../../store/useStadium'
 import { outerRadiusAt } from '../data/layout'
+import { Birds, Fireworks, Gates, LampPosts } from '../../shared/Extras'
+import { surface } from '../../shared/surface'
+import { Trees } from '../../shared/ParkTrees'
 import { glowTexture, live } from '../../shared/Environment'
 import { Traffic, type Piece } from '../../shared/Traffic'
 import { Railway } from './Railway'
@@ -133,7 +133,8 @@ const flatGeo = (p: number[]) => {
   return g.toNonIndexed()
 }
 /** Points every `step` metres along a polyline, so cuts near the stadium follow its edge closely. */
-const toLen = (l: [number, number][]) => l.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0), 0)
+const toLen = (l: [number, number][]) =>
+  l.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0), 0)
 function resample(p: number[], step: number) {
   const out: number[] = [p[0], p[1]]
   for (let i = 0; i < p.length - 2; i += 2) {
@@ -196,8 +197,6 @@ function ribbon(
   }
 }
 
-
-
 /** A big venue (arena, stadium, sports centre): dark glazed base, pale body, dark band, stepped domed roof. */
 function venueParts(p: number[], h: number, seed: number): BufferGeometry[] {
   let cx = 0
@@ -215,8 +214,14 @@ function venueParts(p: number[], h: number, seed: number): BufferGeometry[] {
     g.translate(0, y0, 0)
     const col = new Color(color)
     const n = g.attributes.position.count
-    g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: n }, () => [col.r, col.g, col.b]).flat(), 3))
-    g.setAttribute('seed', new Float32BufferAttribute(new Array(n).fill(0.25 + 0.4 * hash1(seed)), 1))
+    g.setAttribute(
+      'color',
+      new Float32BufferAttribute(Array.from({ length: n }, () => [col.r, col.g, col.b]).flat(), 3),
+    )
+    g.setAttribute(
+      'seed',
+      new Float32BufferAttribute(new Array(n).fill(0.25 + 0.4 * hash1(seed)), 1),
+    )
     return g.toNonIndexed()
   }
   return [
@@ -228,7 +233,6 @@ function venueParts(p: number[], h: number, seed: number): BufferGeometry[] {
     layer(0.45, h + 4.4, h + 5.8, '#eef0f3'),
   ]
 }
-
 
 /** Rounded rectangle outline, half-length hl along x and half-width hw along z, corner radius r. */
 function rrect(hl: number, hw: number, r: number, n = 10): [number, number][] {
@@ -270,14 +274,18 @@ function aamiPark(f: { c: [number, number]; a: number; p: number[] }) {
     const sh = toShape(outer)
     const h2 = new Shape()
     const pts = place(rrect(hl + o0, hw + o0, 10 + o0 * 0.6))
-    for (let i = 0; i < pts.length; i += 2) (i ? h2.lineTo : h2.moveTo).call(h2, pts[i], -pts[i + 1])
+    for (let i = 0; i < pts.length; i += 2)
+      (i ? h2.lineTo : h2.moveTo).call(h2, pts[i], -pts[i + 1])
     sh.holes.push(h2)
     const g = new ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false })
     g.rotateX(-Math.PI / 2)
     g.translate(0, y0, 0)
     const col = new Color(color)
     const n = g.attributes.position.count
-    g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: n }, () => [col.r, col.g, col.b]).flat(), 3))
+    g.setAttribute(
+      'color',
+      new Float32BufferAttribute(Array.from({ length: n }, () => [col.r, col.g, col.b]).flat(), 3),
+    )
     g.setAttribute('seed', new Float32BufferAttribute(new Array(n).fill(seed), 1))
     return g.toNonIndexed()
   }
@@ -301,7 +309,10 @@ function aamiPark(f: { c: [number, number]; a: number; p: number[] }) {
     const col = new Color('#c4cad3')
     const m = g.toNonIndexed()
     const nn = m.attributes.position.count
-    m.setAttribute('color', new Float32BufferAttribute(Array.from({ length: nn }, () => [col.r, col.g, col.b]).flat(), 3))
+    m.setAttribute(
+      'color',
+      new Float32BufferAttribute(Array.from({ length: nn }, () => [col.r, col.g, col.b]).flat(), 3),
+    )
     m.setAttribute('seed', new Float32BufferAttribute(new Array(nn).fill(0.2), 1))
     cols.push(m)
   }
@@ -339,7 +350,12 @@ function aamiPark(f: { c: [number, number]; a: number; p: number[] }) {
       [0, -(hw - 6)],
       [0, hw - 6],
     ]),
-    place(Array.from({ length: 36 }, (_, k): [number, number] => [Math.cos((k / 36) * 6.2832) * 9.15, Math.sin((k / 36) * 6.2832) * 9.15])),
+    place(
+      Array.from({ length: 36 }, (_, k): [number, number] => [
+        Math.cos((k / 36) * 6.2832) * 9.15,
+        Math.sin((k / 36) * 6.2832) * 9.15,
+      ]),
+    ),
   ]
   return { parts: [...parts, ...cols], turf, lines: pitchLines }
 }
@@ -361,54 +377,6 @@ function forecourt() {
   const g = new BufferGeometry()
   g.setAttribute('position', new Float32BufferAttribute(pos, 3))
   return g
-}
-
-function Trees({ trees }: { trees: [number, number][] }) {
-  const crown = useRef<InstancedMesh>(null)
-  const trunk = useRef<InstancedMesh>(null)
-  const geo = useMemo(
-    () => ({
-      crown: new IcosahedronGeometry(1, 1).translate(0, 1, 0),
-      trunk: new CylinderGeometry(0.25, 0.35, 1, 6).translate(0, 0.5, 0),
-    }),
-    [],
-  )
-  const mats = useMemo(
-    () => ({
-      crown: new MeshStandardMaterial({ color: '#3f7a3c', roughness: 1, flatShading: true }),
-      trunk: new MeshStandardMaterial({ color: '#5b4632', roughness: 1 }),
-    }),
-    [],
-  )
-  useLayoutEffect(() => {
-    const c = crown.current
-    const t = trunk.current
-    if (!c || !t) return
-    const o = new Object3D()
-    trees.forEach(([x, z], i) => {
-      const s = 3.2 + 3.4 * hash1(i + 5)
-      o.position.set(x, 0, z)
-      o.rotation.set(0, hash1(i + 9) * 6.28, 0)
-      o.scale.set(s, s * 0.9, s)
-      o.position.y = s * 0.9
-      o.updateMatrix()
-      c.setMatrixAt(i, o.matrix)
-      o.position.set(x, 0, z)
-      o.scale.set(1, s * 0.95, 1)
-      o.updateMatrix()
-      t.setMatrixAt(i, o.matrix)
-      c.setColorAt(i, new Color().setHSL(0.25 + 0.05 * hash1(i + 2), 0.4, 0.26 + 0.1 * hash1(i + 7)))
-    })
-    c.instanceMatrix.needsUpdate = true
-    t.instanceMatrix.needsUpdate = true
-    if (c.instanceColor) c.instanceColor.needsUpdate = true
-  }, [trees])
-  return (
-    <group>
-      <instancedMesh ref={trunk} args={[geo.trunk, mats.trunk, trees.length]} frustumCulled={false} raycast={() => {}} />
-      <instancedMesh ref={crown} args={[geo.crown, mats.crown, trees.length]} frustumCulled={false} raycast={() => {}} />
-    </group>
-  )
 }
 
 const lineMat = new LineBasicMaterial({ color: '#ffffff' })
@@ -438,9 +406,16 @@ export function City() {
 
   const geo = useMemo(() => {
     if (!osm) return null
-    const palette = ['#c9c4bb', '#d8d2c6', '#b9b4ab', '#e2dccf', '#c4bcae', '#a9a69f', '#d6cfc2', '#b4ada2'].map(
-      (c) => new Color(c),
-    )
+    const palette = [
+      '#c9c4bb',
+      '#d8d2c6',
+      '#b9b4ab',
+      '#e2dccf',
+      '#c4bcae',
+      '#a9a69f',
+      '#d6cfc2',
+      '#b4ada2',
+    ].map((c) => new Color(c))
     const bs: BufferGeometry[] = []
     osm.b.forEach((b, i) => {
       for (let k = 0; k < b.p.length; k += 2) if (nearStadium(b.p[k], b.p[k + 1], 6)) return
@@ -462,7 +437,10 @@ export function City() {
           new Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3),
         )
         // per-building 'occupancy': some blocks mostly lit at night, many mostly dark
-        g.setAttribute('seed', new Float32BufferAttribute(new Array(n).fill(0.04 + 0.8 * hash1(i + 1) ** 1.5), 1))
+        g.setAttribute(
+          'seed',
+          new Float32BufferAttribute(new Array(n).fill(0.04 + 0.8 * hash1(i + 1) ** 1.5), 1),
+        )
         bs.push(g.toNonIndexed())
       } catch {
         /* skip malformed footprint */
@@ -504,7 +482,11 @@ export function City() {
           ;(railCell.get(k) ?? railCell.set(k, []).get(k)!).push(p[i], p[i + 1], dx / l, dz / l)
         }
       }
-    const railPoint = (x: number, z: number, d: number): [number, number, number, number] | null => {
+    const railPoint = (
+      x: number,
+      z: number,
+      d: number,
+    ): [number, number, number, number] | null => {
       let best: [number, number, number, number] | null = null
       let bd = d
       for (let i = -1; i <= 1; i++)
@@ -528,7 +510,9 @@ export function City() {
       if (r.c !== 'rail' && r.c !== 'tram') {
         // a road that runs along a track (a run of points within 9 m) is eased out to 9.5 m from the nearest rail,
         // blending in and out over a few points, so it stays connected and does not sit on the track
-        const near = Array.from({ length: p.length / 2 }, (_, i) => nearRail(p[i * 2], p[i * 2 + 1], 9))
+        const near = Array.from({ length: p.length / 2 }, (_, i) =>
+          nearRail(p[i * 2], p[i * 2 + 1], 9),
+        )
         // gaps between neighbouring tracks (up to ~20 m) belong to the same run, so a road crossing a whole yard is one run
         for (let i = 0; i < near.length; i++)
           if (!near[i]) {
@@ -612,7 +596,10 @@ export function City() {
         continue
       }
       const cum = [0]
-      for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(r.p[i * 2] - r.p[i * 2 - 2], r.p[i * 2 + 1] - r.p[i * 2 - 1]))
+      for (let i = 1; i < n; i++)
+        cum.push(
+          cum[i - 1] + Math.hypot(r.p[i * 2] - r.p[i * 2 - 2], r.p[i * 2 + 1] - r.p[i * 2 - 1]),
+        )
       // arc distance from each point to the nearest point over the tracks
       const gap = cum.map((s) => {
         let g = Infinity
@@ -635,8 +622,12 @@ export function City() {
         const L = Math.hypot(bx - ax, bz - az)
         const m = Math.max(2, Math.ceil(L / 4))
         const straight: number[] = []
-        for (let k = 0; k <= m; k++) straight.push(ax + ((bx - ax) * k) / m, az + ((bz - az) * k) / m)
-        const ov = Array.from({ length: m + 1 }, (_, k) => railPoint(straight[k * 2], straight[k * 2 + 1], 7.5) !== null)
+        for (let k = 0; k <= m; k++)
+          straight.push(ax + ((bx - ax) * k) / m, az + ((bz - az) * k) / m)
+        const ov = Array.from(
+          { length: m + 1 },
+          (_, k) => railPoint(straight[k * 2], straight[k * 2 + 1], 7.5) !== null,
+        )
         let k1 = ov.indexOf(true)
         let k2 = ov.lastIndexOf(true)
         if (k1 < 0) k1 = k2 = Math.floor(m / 2)
@@ -673,12 +664,19 @@ export function City() {
               const off = (r.w / 2 + 0.6) * side
               line.push(seg[k * 2] + (-dz / l) * off, seg[k * 2 + 1] + (dx / l) * off)
             }
-            rails2.push({ p: line, ys: sy.map((v) => v + 1.1) }, { p: line, ys: sy.map((v) => v + 0.55) })
+            rails2.push(
+              { p: line, ys: sy.map((v) => v + 1.1) },
+              { p: line, ys: sy.map((v) => v + 0.55) },
+            )
           }
           // piers under the deck where it is well above the ground
           for (let k = 0; k < sy.length; k += 3)
             if (sy[k] > 2.2) {
-              const g = new CylinderGeometry(0.4, 0.5, sy[k] - 0.3, 6).translate(seg[k * 2], (sy[k] - 0.3) / 2, seg[k * 2 + 1])
+              const g = new CylinderGeometry(0.4, 0.5, sy[k] - 0.3, 6).translate(
+                seg[k * 2],
+                (sy[k] - 0.3) / 2,
+                seg[k * 2 + 1],
+              )
               piers.push(g.toNonIndexed())
             }
         }
@@ -688,10 +686,25 @@ export function City() {
     for (const r of [...pieces].sort((a, b) => ORDER.indexOf(a.c) - ORDER.indexOf(b.c))) {
       if (noBridge.has(r)) continue
       const ys = bridgeYs.get(r)
-      ribbon(r.p, r.w, 0.14, new Color(ROAD_C[r.c] ?? '#74747c'), ROAD_LIT[r.c] ?? 0.3, r.ow, pos, col, litA, sA, uA, wA, ys ? ys.map((v) => v + 0.14) : undefined)
+      ribbon(
+        r.p,
+        r.w,
+        0.14,
+        new Color(ROAD_C[r.c] ?? '#74747c'),
+        ROAD_LIT[r.c] ?? 0.3,
+        r.ow,
+        pos,
+        col,
+        litA,
+        sA,
+        uA,
+        wA,
+        ys ? ys.map((v) => v + 0.14) : undefined,
+      )
     }
     const railCol = new Color('#9aa0aa')
-    for (const q of rails2) ribbon(q.p, 0.18, 0, railCol, 0, false, pos, col, litA, sA, uA, wA, q.ys)
+    for (const q of rails2)
+      ribbon(q.p, 0.18, 0, railCol, 0, false, pos, col, litA, sA, uA, wA, q.ys)
     const pierGeo = piers.length ? mergeGeometries(piers, false) : null
     const roads = new BufferGeometry()
     roads.setAttribute('position', new Float32BufferAttribute(pos, 3))
@@ -705,8 +718,14 @@ export function City() {
     const merge = (gs: BufferGeometry[]) => (gs.length ? mergeGeometries(gs, false) : null)
     const parks = merge(osm.g.filter((q) => !q.w).map((q) => flatGeo(q.p)))
     const woods = merge(osm.g.filter((q) => q.w).map((q) => flatGeo(q.p)))
-    const courts = merge(osm.p.filter((f) => f.s === 'tennis' || f.s === 'basketball').map((f) => flatGeo(f.p)))
-    const fields = merge(osm.p.filter((f) => f.s !== 'tennis' && f.s !== 'basketball' && f.s !== 'rugby;soccer').map((f) => flatGeo(f.p)))
+    const courts = merge(
+      osm.p.filter((f) => f.s === 'tennis' || f.s === 'basketball').map((f) => flatGeo(f.p)),
+    )
+    const fields = merge(
+      osm.p
+        .filter((f) => f.s !== 'tennis' && f.s !== 'basketball' && f.s !== 'rugby;soccer')
+        .map((f) => flatGeo(f.p)),
+    )
     // football ovals: white boundary and centre circle, and goal posts at each end of the long axis
     const lines: number[][] = []
     const posts: BufferGeometry[] = []
@@ -715,10 +734,22 @@ export function City() {
       const dx = Math.cos(f.a)
       const dz = Math.sin(f.a)
       let half = 0
-      for (let k = 0; k < f.p.length; k += 2) half = Math.max(half, Math.abs((f.p[k] - f.c[0]) * dx + (f.p[k + 1] - f.c[1]) * dz))
-      lines.push(f.p.slice(), Array.from({ length: 48 }, (_, k) => [f.c[0] + Math.cos((k / 48) * 6.2832) * 25, f.c[1] + Math.sin((k / 48) * 6.2832) * 25]).flat())
+      for (let k = 0; k < f.p.length; k += 2)
+        half = Math.max(half, Math.abs((f.p[k] - f.c[0]) * dx + (f.p[k + 1] - f.c[1]) * dz))
+      lines.push(
+        f.p.slice(),
+        Array.from({ length: 48 }, (_, k) => [
+          f.c[0] + Math.cos((k / 48) * 6.2832) * 25,
+          f.c[1] + Math.sin((k / 48) * 6.2832) * 25,
+        ]).flat(),
+      )
       for (const end of [-1, 1])
-        for (const [off, ph] of [[-9.6, 3.2], [-3.2, 6.4], [3.2, 6.4], [9.6, 3.2]] as const) {
+        for (const [off, ph] of [
+          [-9.6, 3.2],
+          [-3.2, 6.4],
+          [3.2, 6.4],
+          [9.6, 3.2],
+        ] as const) {
           const x = f.c[0] + dx * (half - 1) * end - dz * off
           const z = f.c[1] + dz * (half - 1) * end + dx * off
           const g = new CylinderGeometry(0.12, 0.12, ph, 5).translate(x, ph / 2, z)
@@ -733,14 +764,35 @@ export function City() {
     const rp: number[] = []
     const rc: number[] = []
     const dummy: number[][] = [[], [], [], []]
-    for (const l of osm.l) ribbon(resample(l.p, 6), l.w * 1.8, 0.01, new Color('#fff'), 0, false, rp, rc, dummy[0], dummy[1], dummy[2], dummy[3])
+    for (const l of osm.l)
+      ribbon(
+        resample(l.p, 6),
+        l.w * 1.8,
+        0.01,
+        new Color('#fff'),
+        0,
+        false,
+        rp,
+        rc,
+        dummy[0],
+        dummy[1],
+        dummy[2],
+        dummy[3],
+      )
     const river = new BufferGeometry()
     river.setAttribute('position', new Float32BufferAttribute(rp, 3))
     river.computeVertexNormals()
 
     // street lamps along the larger roads, alternating sides
     const lamps: number[] = []
-    const lampSpacing: Record<string, number> = { motorway: 36, trunk: 36, primary: 32, secondary: 34, tertiary: 40, residential: 52 }
+    const lampSpacing: Record<string, number> = {
+      motorway: 36,
+      trunk: 36,
+      primary: 32,
+      secondary: 34,
+      tertiary: 40,
+      residential: 52,
+    }
     for (const r of pieces) {
       const sp = lampSpacing[r.c]
       if (!sp) continue
@@ -754,7 +806,11 @@ export function City() {
         for (; acc < len; acc += sp, side = -side) {
           const f = acc / len
           const off = (r.w / 2 + 1.2) * side
-          lamps.push(r.p[i] + dx * f + (-dz / len) * off, 6.5, r.p[i + 1] + dz * f + (dx / len) * off)
+          lamps.push(
+            r.p[i] + dx * f + (-dz / len) * off,
+            6.5,
+            r.p[i + 1] + dz * f + (dx / len) * off,
+          )
         }
         acc -= len
       }
@@ -767,7 +823,9 @@ export function City() {
     type Pt2 = [number, number]
     const pool: Pt2[][] = cut
       .filter((r) => r.c === 'rail')
-      .map((r) => r.p.reduce<Pt2[]>((acc, _, i) => (i % 2 ? acc : (acc.push([r.p[i], r.p[i + 1]]), acc)), []))
+      .map((r) =>
+        r.p.reduce<Pt2[]>((acc, _, i) => (i % 2 ? acc : (acc.push([r.p[i], r.p[i + 1]]), acc)), []),
+      )
       .filter((l) => l.length >= 2)
     const tan = (l: Pt2[], atEnd: boolean): Pt2 => {
       const a = atEnd ? l[l.length - 2] : l[1]
@@ -832,25 +890,45 @@ export function City() {
       }
       smooth.push(cur)
     }
-    const candidates = smooth
-      .filter((l) => toLen(l) > 300)
-      .sort((a, b) => toLen(b) - toLen(a))
+    const candidates = smooth.filter((l) => toLen(l) > 300).sort((a, b) => toLen(b) - toLen(a))
     // one train per line, and only on lines that stay at least 4.5 m clear of the ones already chosen
     // (duplicated or crossing OSM ways would make trains run through each other)
     const rails: [number, number][][] = []
     for (const l of candidates) {
       if (rails.length >= 4) break
-      const clash = rails.some((o) => l.some(([x, z]) => o.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 4.5)))
+      const clash = rails.some((o) =>
+        l.some(([x, z]) => o.some(([ox, oz]) => Math.hypot(x - ox, z - oz) < 4.5)),
+      )
       if (!clash) rails.push(l)
     }
     // no traffic on short stubs
     const trafficPieces = pieces.filter((r) => {
       let len = 0
-      for (let i = 2; i < r.p.length; i += 2) len += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1])
+      for (let i = 2; i < r.p.length; i += 2)
+        len += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1])
       return len > 90
     })
     const trees = osm.t.filter(([x, z]) => !nearStadium(x, z, 4))
-    return { buildings, roads, parks, woods, courts, fields, ponds, river, lampGeo, pieces, trafficPieces, pierGeo, trees, rails, goalPosts, lines, turf: aamiGeo?.turf ?? null, plaza: forecourt() }
+    return {
+      buildings,
+      roads,
+      parks,
+      woods,
+      courts,
+      fields,
+      ponds,
+      river,
+      lampGeo,
+      pieces,
+      trafficPieces,
+      pierGeo,
+      trees,
+      rails,
+      goalPosts,
+      lines,
+      turf: aamiGeo?.turf ?? null,
+      plaza: forecourt(),
+    }
   }, [osm])
 
   const mats = useMemo(() => {
@@ -946,7 +1024,15 @@ export function City() {
         )
     }
     const flat = (color: string, o: number) =>
-      new MeshStandardMaterial({ color, roughness: 1, polygonOffset: true, polygonOffsetFactor: o, polygonOffsetUnits: o })
+      new MeshStandardMaterial({
+        color,
+        roughness: 1,
+        polygonOffset: true,
+        polygonOffsetFactor: o,
+        polygonOffsetUnits: o,
+      })
+    surface(roadMat, { scale: 14, tint: 0.5, rough: 0.35, bump: 0.12 })
+    surface(b, { scale: 11, tint: 0.28, rough: 0.3, bump: 0.18, facade: true })
     return {
       b,
       r: roadMat,
@@ -954,11 +1040,30 @@ export function City() {
       p: flat('#5f8f4f', -1),
       wood: flat('#4a7f42', -1.2),
       f: flat('#4f9d45', -1.5),
-      turf: new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10 }),
+      turf: new MeshStandardMaterial({
+        vertexColors: true,
+        side: DoubleSide,
+        roughness: 0.95,
+        polygonOffset: true,
+        polygonOffsetFactor: -10,
+        polygonOffsetUnits: -10,
+      }),
       pier: new MeshStandardMaterial({ color: '#9a968a', roughness: 1 }),
       post: new MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.6 }),
       court: flat('#4f7fa6', -2),
-      water: new MeshStandardMaterial({ side: DoubleSide, color: '#3b78a0', emissive: '#15405f', emissiveIntensity: 0.4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      water: surface(
+        new MeshStandardMaterial({
+          side: DoubleSide,
+          color: '#3b78a0',
+          emissive: '#15405f',
+          emissiveIntensity: 0.4,
+          roughness: 0.25,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+        { scale: 36, tint: 0.35, bump: 0.7, rough: 0.1, flow: 4 },
+      ),
     }
   }, [])
 
@@ -995,12 +1100,22 @@ export function City() {
   const mode = useStadium((s) => s.mode)
   if (!geo) return null
   return (
-    <group visible={mode !== 'stand'}>
-      {geo.parks && <mesh geometry={geo.parks} material={mats.p} position-y={0.02} renderOrder={2} />}
-      {geo.woods && <mesh geometry={geo.woods} material={mats.wood} position-y={0.022} renderOrder={2} />}
-      {geo.fields && <mesh geometry={geo.fields} material={mats.f} position-y={0.03} renderOrder={3} />}
-      {geo.courts && <mesh geometry={geo.courts} material={mats.court} position-y={0.04} renderOrder={3} />}
-      {geo.ponds && <mesh geometry={geo.ponds} material={mats.water} position-y={0.03} renderOrder={3} />}
+    <group visible={mode !== 'stand'} userData={{ surroundings: true }}>
+      {geo.parks && (
+        <mesh geometry={geo.parks} material={mats.p} position-y={0.02} renderOrder={2} />
+      )}
+      {geo.woods && (
+        <mesh geometry={geo.woods} material={mats.wood} position-y={0.022} renderOrder={2} />
+      )}
+      {geo.fields && (
+        <mesh geometry={geo.fields} material={mats.f} position-y={0.03} renderOrder={3} />
+      )}
+      {geo.courts && (
+        <mesh geometry={geo.courts} material={mats.court} position-y={0.04} renderOrder={3} />
+      )}
+      {geo.ponds && (
+        <mesh geometry={geo.ponds} material={mats.water} position-y={0.03} renderOrder={3} />
+      )}
       <mesh geometry={geo.river} material={mats.water} position-y={0.02} renderOrder={3} />
       <mesh geometry={geo.plaza} material={mats.plaza} position-y={0.07} renderOrder={4} />
       <mesh geometry={geo.roads} material={mats.r} renderOrder={5} />
@@ -1017,6 +1132,10 @@ export function City() {
       <group ref={lampRef}>
         <points geometry={geo.lampGeo} material={lampMats.head} frustumCulled={false} />
       </group>
+      <LampPosts lamps={geo.lampGeo} />
+      <Gates />
+      <Birds />
+      <Fireworks />
     </group>
   )
 }

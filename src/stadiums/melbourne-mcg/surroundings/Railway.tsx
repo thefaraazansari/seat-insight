@@ -187,7 +187,7 @@ export function Railway({ rails }: { rails: Pt[][] }) {
   })
   if (!N) return null
   return (
-    <group>
+    <group userData={{ moving: true }}>
       <instancedMesh ref={body} args={[geo.b, mats.b, N]} frustumCulled={false} raycast={() => {}} />
       <instancedMesh ref={win} args={[geo.w, mats.w, N]} frustumCulled={false} raycast={() => {}} />
       <points geometry={lightGeo} material={mats.glow} frustumCulled={false} raycast={() => {}} />

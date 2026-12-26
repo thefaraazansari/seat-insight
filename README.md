@@ -25,6 +25,7 @@ Buying a ticket usually means guessing from a flat seating chart, and you only l
 - 🏟️ **Two stadiums in 3D**: Wankhede Stadium and the Melbourne Cricket Ground, with their surroundings
 - 💺 **Seat views**: pick a stand, block and seat, then look around from exactly there
 - 🌗 **Day, evening and night** lighting
+- 🌳 **Living surroundings**: soft shadows, flowing water, swaying fractal trees, drifting clouds, birds by day and fireworks at night
 - 🎟️ **Booking links** to ticket sites once you find a seat
 - 🔗 **Shareable links** that remember the stadium and time of day
 - 📱 **Responsive glass UI** for desktop, tablet and phone, with a draggable panel on phones

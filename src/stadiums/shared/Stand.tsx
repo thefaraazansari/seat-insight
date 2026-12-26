@@ -1,3 +1,4 @@
+import { surface } from './surface'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
@@ -491,14 +492,23 @@ export function StandView({ i }: { i: number }) {
   const masts = useMemo(() => (stand.roof && stand.masts !== false ? buildMasts(stand) : null), [stand])
   const mats = useMemo(
     () => ({
-      terrace: new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.9 }),
-      seat: seatMaterial(),
-      roof: new MeshStandardMaterial({
-        vertexColors: true,
-        side: DoubleSide,
-        transparent: true,
-        roughness: 0.7,
+      terrace: surface(new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.85 }), {
+        scale: 5,
+        tint: 0.3,
+        rough: 0.3,
+        bump: 0.25,
       }),
+      seat: seatMaterial(),
+      roof: surface(
+        new MeshStandardMaterial({
+          vertexColors: true,
+          side: DoubleSide,
+          transparent: true,
+          roughness: 0.45,
+          metalness: 0.2,
+        }),
+        { scale: 9, tint: 0.14, rough: 0.4, bump: 0.12 },
+      ),
       rim: new MeshStandardMaterial({
         color: '#d8d4c8',
         emissive: '#ffe9b8',

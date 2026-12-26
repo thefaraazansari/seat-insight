@@ -88,6 +88,10 @@ export default function App() {
       <Suspense fallback={<Loading />}>
         <Scene />
       </Suspense>
+      {/* light depth of field from a seat: the far distance at the top of the view goes slightly soft */}
+      {mode === 'seat' && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[36%] backdrop-blur-[1.5px] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" />
+      )}
       <div className="pointer-events-none absolute inset-0">
         <header className="absolute inset-x-0 top-0 flex items-center justify-between p-3 md:p-4">
           <a

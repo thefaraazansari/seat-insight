@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { BufferGeometry, CanvasTexture, Float32BufferAttribute, SRGBColorSpace } from 'three'
+import { BufferGeometry, CanvasTexture, Float32BufferAttribute, SRGBColorSpace, type MeshStandardMaterial } from 'three'
 import { ptOnStand } from '../data/layout'
+import { surface } from '../../shared/surface'
 
 /** Boundary rope: metres inside the edge of the grass (negative = towards the pitch). */
 export const ROPE_D = -3
@@ -22,6 +23,16 @@ function band(d0: number, d1: number, y: number) {
   g.setAttribute('position', new Float32BufferAttribute(pos, 3))
   return g
 }
+
+const patched = new WeakSet<MeshStandardMaterial>()
+/** Ref callback: add grain to a declared material, once. */
+const grain = (opts: Parameters<typeof surface>[1]) => (m: MeshStandardMaterial | null) => {
+  if (!m || patched.has(m)) return
+  patched.add(m)
+  surface(m, opts).needsUpdate = true
+}
+const turfGrain = grain({ scale: 9, tint: 0.3, rough: 0.2, bump: 0.2 })
+const pitchGrain = grain({ scale: 3, tint: 0.35, bump: 0.3 })
 
 export function Ground() {
   const grass = useMemo(() => {
@@ -58,7 +69,7 @@ export function Ground() {
   return (
     <group>
       <mesh geometry={turf}>
-        <meshStandardMaterial map={grass} roughness={0.95} side={2} />
+        <meshStandardMaterial map={grass} roughness={0.95} side={2} ref={turfGrain} />
       </mesh>
       <mesh geometry={rope}>
         <meshBasicMaterial color="#ffffff" side={2} />
@@ -70,7 +81,7 @@ export function Ground() {
       {/* the 22-yard pitch, running north-south, with creases and stumps */}
       <mesh rotation-x={-Math.PI / 2} position-y={0.04}>
         <planeGeometry args={[3.05, 20.12]} />
-        <meshStandardMaterial color="#c9b27c" roughness={1} />
+        <meshStandardMaterial ref={pitchGrain} color="#c9b27c" roughness={1} />
       </mesh>
       {[-1, 1].map((e) => (
         <group key={e}>

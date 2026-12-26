@@ -518,7 +518,7 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
   if (!tracks) return null
   const total = Math.max(1, routes.length) * PER_TRACK * CARS
   return (
-    <group>
+    <group userData={{ moving: true }}>
       <mesh geometry={bed} material={mats.bed} renderOrder={5} />
       <lineSegments geometry={wires} material={mats.wire} frustumCulled={false} />
       <instancedMesh

@@ -193,7 +193,7 @@ export function Players() {
   const striker: [number, number] = [0.05, 9.1]
   return (
     // the pitch lies north-south and the bowling end is the opposite one; turn the lot to the ground's own pitch bearing
-    <group rotation-y={Math.PI - (PITCH_BEARING * Math.PI) / 180}>
+    <group rotation-y={Math.PI - (PITCH_BEARING * Math.PI) / 180} userData={{ moving: true }}>
       {fielders.map((p, i) => (
         <Person key={i} at={p} look={striker} kit={YELLOW} />
       ))}

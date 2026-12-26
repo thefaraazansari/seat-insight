@@ -712,7 +712,7 @@ export function Traffic({ pieces, autos = true, headlights = true }: { pieces: P
 
   if (!vehicles.length) return null
   return (
-    <group>
+    <group userData={{ moving: true }}>
       {KINDS.map((k) =>
         counts[k] ? (
           <instancedMesh

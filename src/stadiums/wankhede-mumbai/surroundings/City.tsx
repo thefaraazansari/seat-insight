@@ -17,6 +17,8 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { useStadium } from '../../../store/useStadium'
 import { A, OUTER } from '../data/layout'
+import { Birds, Fireworks, Gates, LampPosts } from '../../shared/Extras'
+import { surface } from '../../shared/surface'
 import { glowTexture, live } from '../../shared/Environment'
 import { distToChain, coastChain, pushedOut, seawardNormals } from './coast'
 import { Marine, PUSH } from './Marine'
@@ -76,7 +78,6 @@ const ROAD_C: Record<string, string> = {
   service: '#8a8a90',
   pedestrian: '#8d8577',
 }
-
 
 /** Map features are kept out of a thin forecourt around the bowl so nothing merges into the stands. */
 const FOOT = A + OUTER + 2
@@ -516,48 +517,17 @@ export function City() {
     const sea = new MeshStandardMaterial({
       color: '#2d6f9f',
       emissive: '#15405f',
-      emissiveIntensity: 0.5,
-      roughness: 0.9,
+      emissiveIntensity: 0.35,
+      roughness: 0.28,
       metalness: 0,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     })
-    sea.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = { value: 0 }
-      sea.userData.sh = sh
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvWP = (modelMatrix * vec4(position, 1.0)).xyz;',
-        )
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; varying vec3 vWP;')
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          float w1 = sin(vWP.x * 0.045 + uTime * 0.8) * sin(vWP.z * 0.06 - uTime * 0.6);
-          float w2 = sin(vWP.x * 0.21 + vWP.z * 0.13 + uTime * 1.7);
-          diffuseColor.rgb *= 0.9 + 0.07 * w1 + 0.03 * w2;
-          // rolling swells across the whole sea, heading in towards the shore (east)
-          vec2 wd = normalize(vec2(1.0, 0.25));
-          vec2 wp = vec2(-wd.y, wd.x);
-          float along = dot(vWP.xz, wd);
-          float across = dot(vWP.xz, wp);
-          float swell = 0.0;
-          for (int k = 0; k < 2; k++) {
-            float L = 55.0 + float(k) * 40.0;
-            float c = along / L - uTime * (0.07 - float(k) * 0.015) + 0.12 * sin(across * 0.02 + float(k) * 2.0) + 0.04 * sin(across * 0.08 + float(k));
-            float ph = fract(c);
-            float line = smoothstep(0.0, 0.02, ph) * (1.0 - smoothstep(0.02, 0.09, ph));
-            float broken = smoothstep(0.35, 0.75, 0.5 + 0.5 * sin(across * 0.035 + floor(c) * 4.1 + float(k)) * sin(across * 0.067 - floor(c) * 2.3 + 1.0));
-            float aa = 1.0 - smoothstep(0.35, 0.9, fwidth(c));
-            swell += line * broken * aa * (0.6 - float(k) * 0.15);
-          }
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.94, 1.0), clamp(swell, 0.0, 0.4));`,
-        )
-    }
+    surface(roadMat, { scale: 14, tint: 0.5, rough: 0.35, bump: 0.12 })
+    surface(b, { scale: 11, tint: 0.28, rough: 0.3, bump: 0.18, facade: true })
+    // low roughness plus drifting normals: the sky reflects in the ripples, more so at grazing angles
+    surface(sea, { scale: 70, tint: 0.35, bump: 0.8, rough: 0.12, flow: -3 })
     return {
       b,
       plaza: new MeshStandardMaterial({
@@ -593,10 +563,8 @@ export function City() {
     }
   }, [])
 
-  useFrame(({ clock }) => {
-    const ssh = mats.s.userData.sh
-    mats.s.emissiveIntensity = 0.55 * (1 - Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5)) * 0.8)
-    if (ssh) ssh.uniforms.uTime.value = clock.elapsedTime
+  useFrame(() => {
+    mats.s.emissiveIntensity = 0.38 * (1 - Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5)) * 0.8)
     const sh = mats.b.userData.sh
     const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
     if (sh) sh.uniforms.uNight.value = night
@@ -628,7 +596,7 @@ export function City() {
   const mode = useStadium((s) => s.mode)
   if (!geo) return null
   return (
-    <group visible={mode !== 'stand'}>
+    <group visible={mode !== 'stand'} userData={{ surroundings: true }}>
       <mesh geometry={geo.sea} material={mats.s} position-y={-0.05} renderOrder={1} />
       <mesh geometry={geo.parks} material={mats.p} position-y={0.02} renderOrder={2} />
       <mesh geometry={geo.fields} material={mats.f} position-y={0.03} renderOrder={3} />
@@ -644,6 +612,10 @@ export function City() {
       <group ref={lampRef}>
         <points geometry={geo.lampGeo} material={lampMats.head} frustumCulled={false} />
       </group>
+      <LampPosts lamps={geo.lampGeo} />
+      <Gates />
+      <Birds />
+      <Fireworks />
     </group>
   )
 }

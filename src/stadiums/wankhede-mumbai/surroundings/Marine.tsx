@@ -7,15 +7,15 @@ import {
   DoubleSide,
   Float32BufferAttribute,
   InstancedMesh,
-  ShaderMaterial,
   MeshStandardMaterial,
   Object3D,
   Quaternion,
   Vector3,
-  SphereGeometry,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { at, pushK, seawardNormals, type P } from './coast'
+import { surface } from '../../shared/surface'
+import { Trees } from '../../shared/ParkTrees'
 import { live } from '../../shared/Environment'
 
 function ribbon(line: P[], widthOf: number | ((i: number) => number), y: number) {
@@ -51,36 +51,6 @@ function ribbon(line: P[], widthOf: number | ((i: number) => number), y: number)
   return g
 }
 
-/** Strip between two offset lines of the coast: u = 0 on the inner (rock) edge to 1 offshore, s = distance along the coast. */
-function waveStrip(inner: P[], outer: P[]) {
-  const pos: number[] = []
-  const u: number[] = []
-  const sv: number[] = []
-  let arc = 0
-  const arcs = inner.map((p, i) =>
-    i ? (arc += Math.hypot(p[0] - inner[i - 1][0], p[1] - inner[i - 1][1])) : 0,
-  )
-  for (let i = 0; i < inner.length - 1; i++) {
-    for (const [pt, k, f] of [
-      [outer[i], i, 1],
-      [inner[i], i, 0],
-      [outer[i + 1], i + 1, 1],
-      [inner[i], i, 0],
-      [inner[i + 1], i + 1, 0],
-      [outer[i + 1], i + 1, 1],
-    ] as [P, number, number][]) {
-      pos.push(pt[0], 0.1, pt[1])
-      u.push(f)
-      sv.push(arcs[k])
-    }
-  }
-  const g = new BufferGeometry()
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
-  g.setAttribute('wu', new Float32BufferAttribute(u, 1))
-  g.setAttribute('ws', new Float32BufferAttribute(sv, 1))
-  return g
-}
-
 /** A real tetrapod: four tapered legs pointing to the corners of a tetrahedron, one leg up, three on the ground. */
 function tetrapodGeometry() {
   const k = Math.sqrt(8 / 9)
@@ -103,14 +73,13 @@ function tetrapodGeometry() {
   return mergeGeometries(legs)
 }
 
-const waveNight = new Color('#6f7da0')
 const rnd = (n: number) => {
   const x = Math.sin(n * 91.345) * 43758.5453
   return x - Math.floor(x)
 }
 
 /**
- * Marine Drive: seawall promenade, tetrapod breakwater, palms and surf along the coast.
+ * Marine Drive: seawall promenade, tetrapod breakwater, and trees along the coast.
  * `coast` is the original (un-pushed) coastline; the sea itself is drawn pushed out by PUSH metres.
  */
 export const PUSH = 14
@@ -158,10 +127,6 @@ export function Marine({ coast }: { coast: P[] }) {
         (i) => 1.6 * Math.max(0.3, ks[i]),
         0.7,
       ),
-      waves: waveStrip(
-        line((a) => a + 5),
-        line((a) => a + 38),
-      ),
       pts,
       nrm,
       ks,
@@ -206,11 +171,18 @@ export function Marine({ coast }: { coast: P[] }) {
     return { tetraPos: tetra, palmPos: palm }
   }, [data])
 
+  const coastTrees = useMemo(
+    () =>
+      Array.from(
+        { length: palmPos.length / 3 },
+        (_, k) => [palmPos[k * 3], palmPos[k * 3 + 1]] as [number, number],
+      ),
+    [palmPos],
+  )
+
   const geos = useMemo(
     () => ({
       tetra: tetrapodGeometry(),
-      trunk: new CylinderGeometry(0.22, 0.34, 7.2, 5),
-      crown: new SphereGeometry(2.6, 6, 4).scale(1, 0.42, 1),
     }),
     [],
   )
@@ -231,48 +203,33 @@ export function Marine({ coast }: { coast: P[] }) {
         side: DoubleSide,
         depthWrite: false,
       }),
-      // swells that roll in from the open water and break on the tetrapods
-      waves: new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
-        uniforms: { uTime: { value: 0 }, uTone: { value: new Color('#ffffff') } },
-        vertexShader:
-          'attribute float wu; attribute float ws; varying float vU; varying float vS; void main(){ vU = wu; vS = ws; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform float uTime; uniform vec3 uTone; varying float vU; varying float vS;
-          void main() {
-            float x = vU;
-            float wob = sin(vS * 0.09 + uTime * 0.6) * 0.05 + sin(vS * 0.31 - uTime * 0.45) * 0.025;
-            float ph = fract(x * 1.7 + wob + uTime * 0.15);
-            float crest = exp(-ph * 5.0) * smoothstep(0.0, 0.04, ph);
-            float body = smoothstep(1.0, 0.55, x) * smoothstep(0.0, 0.12, x + 0.04);
-            float broken = 0.55 + 0.45 * sin(vS * 0.7 + floor(x * 1.7 + uTime * 0.15) * 3.1);
-            float splash = (1.0 - smoothstep(0.0, 0.2, x)) * (0.45 + 0.35 * sin(uTime * 1.3 + vS * 0.23));
-            float a = clamp(crest * body * broken * 1.35 + splash * 0.55, 0.0, 0.85);
-            gl_FragColor = vec4(uTone, a);
-          }`,
-      }),
-      tetra: new MeshStandardMaterial({
-        color: '#ffffff',
-        roughness: 1,
-        emissive: '#b98a5e',
-        emissiveIntensity: 0,
-      }),
-      trunk: new MeshStandardMaterial({ color: '#6b5640', roughness: 1 }),
-      crown: new MeshStandardMaterial({ color: '#2f6a2f', roughness: 1, flatShading: true }),
+      // weathered concrete: blotchy colour, uneven roughness and a pitted surface
+      tetra: surface(
+        new MeshStandardMaterial({
+          color: '#ffffff',
+          roughness: 0.85,
+          metalness: 0,
+          emissive: '#b98a5e',
+          emissiveIntensity: 0,
+        }),
+        {
+          scale: 2.5,
+          tint: 0.6,
+          rough: 0.4,
+          bump: 0.7,
+        },
+      ),
     }),
     [],
   )
 
   const tetra = useRef<InstancedMesh>(null)
-  const trunks = useRef<InstancedMesh>(null)
-  const crowns = useRef<InstancedMesh>(null)
   // remember which mesh object we filled, so a remount (React StrictMode) refills the new one
   const built = useRef<InstancedMesh | null>(null)
   const dummy = useMemo(() => new Object3D(), [])
 
-  useFrame(({ clock }) => {
-    if (built.current !== tetra.current && tetra.current && trunks.current && crowns.current) {
+  useFrame(() => {
+    if (built.current !== tetra.current && tetra.current) {
       built.current = tetra.current
       const tint = new Color()
       for (let k = 0; k < tetraPos.length / 6; k++) {
@@ -291,48 +248,21 @@ export function Marine({ coast }: { coast: P[] }) {
       }
       tetra.current.instanceColor!.needsUpdate = true
       tetra.current.instanceMatrix.needsUpdate = true
-      for (let k = 0; k < palmPos.length / 3; k++) {
-        const o = k * 3
-        dummy.rotation.set(0, palmPos[o + 2], 0)
-        dummy.scale.setScalar(0.85 + rnd(k) * 0.4)
-        dummy.position.set(palmPos[o], 3.6 * dummy.scale.x, palmPos[o + 1])
-        dummy.updateMatrix()
-        trunks.current.setMatrixAt(k, dummy.matrix)
-        dummy.position.set(palmPos[o], 7.6 * dummy.scale.x, palmPos[o + 1])
-        dummy.updateMatrix()
-        crowns.current.setMatrixAt(k, dummy.matrix)
-      }
-      trunks.current.instanceMatrix.needsUpdate = true
-      crowns.current.instanceMatrix.needsUpdate = true
     }
     const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
     mats.prom.emissiveIntensity = night * 0.13
     // lit by the sea-front lamps, so the shoreline stays readable at night
     mats.tetra.emissiveIntensity = night * 0.16
-    mats.waves.uniforms.uTime.value = clock.elapsedTime
-    mats.waves.uniforms.uTone.value.set('#ffffff').lerp(waveNight, night)
   })
 
   return (
     <group>
       <mesh geometry={data.prom} material={mats.prom} renderOrder={5} />
       <mesh geometry={data.wall} material={mats.wall} renderOrder={5} />
-      <mesh geometry={data.waves} material={mats.waves} renderOrder={6} frustumCulled={false} />
+      <Trees trees={coastTrees} size={1.8} detail={Infinity} />
       <instancedMesh
         ref={tetra}
         args={[geos.tetra, mats.tetra, tetraPos.length / 6]}
-        frustumCulled={false}
-        raycast={() => {}}
-      />
-      <instancedMesh
-        ref={trunks}
-        args={[geos.trunk, mats.trunk, palmPos.length / 3]}
-        frustumCulled={false}
-        raycast={() => {}}
-      />
-      <instancedMesh
-        ref={crowns}
-        args={[geos.crown, mats.crown, palmPos.length / 3]}
         frustumCulled={false}
         raycast={() => {}}
       />

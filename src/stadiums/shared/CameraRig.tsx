@@ -62,6 +62,7 @@ function setLimits(c: CC, kind: 'overview' | 'stand' | 'seat') {
   c.minPolarAngle = seat ? 0 : 0.12
   c.maxPolarAngle = seat ? Math.PI : 1.5
   c.azimuthRotateSpeed = c.polarRotateSpeed = seat ? -0.45 : 1
+  c.dollySpeed = 1.1 // wheel, trackpad and pinch zoom 10% faster than the library default
   c.mouseButtons.wheel = seat ? ACTION.ZOOM : ACTION.DOLLY
   c.mouseButtons.right = seat ? ACTION.NONE : ACTION.TRUCK
   c.touches.two = seat ? ACTION.TOUCH_ZOOM : ACTION.TOUCH_DOLLY_TRUCK
