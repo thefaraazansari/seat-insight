@@ -11,7 +11,10 @@ export const stadium = stadiums[stadiumSlug]
 
 type Layout = typeof import('./wankhede-mumbai/data/layout')
 const layouts = import.meta.glob('./*/data/layout.ts') as Record<string, () => Promise<Layout>>
-const scenes = import.meta.glob('./*/Scene.tsx') as Record<string, () => Promise<typeof import('./wankhede-mumbai/Scene')>>
+const scenes = import.meta.glob('./*/Scene.tsx') as Record<
+  string,
+  () => Promise<typeof import('./wankhede-mumbai/Scene')>
+>
 const maps = import.meta.glob('./*/data/osm.json')
 const layout = await layouts[`./${stadium.folder}/data/layout.ts`]()
 
@@ -54,6 +57,7 @@ export const {
   TOWERS,
   STRIPS_OF,
   OUTER_OF,
+  PROFILE_OF,
   TOP_OF,
 } = layout
 export const loadScene = scenes[`./${stadium.folder}/Scene.tsx`]

@@ -22,12 +22,15 @@ Buying a ticket usually means guessing from a flat seating chart, and you only l
 
 ## Features
 
-- 🏟️ **Two stadiums in 3D**: Wankhede Stadium and the Melbourne Cricket Ground, with their surroundings
-- 💺 **Seat views**: pick a stand, block and seat, then look around from exactly there
+- 🏟️ **Stadiums in 3D**: Wankhede Stadium and the Melbourne Cricket Ground, with their surroundings
+- 💺 **Seat views**: Pick a stand, block and seat, then look around from exactly there, with its elevation, distance from the pitch and viewing angle
+- 🏏 **Watch a six**: See a ball hit from the pitch all the way to your seat
+- 🎥 **City view**: A drone flight over the city and the stadium
+- 🔊 **Sound**: Crowd, applause, traffic and sea, depending on where you are, with a mute button
 - 🌗 **Day, evening and night** lighting
-- 🌳 **Living surroundings**: soft shadows, flowing water, swaying fractal trees, drifting clouds, birds by day and fireworks at night
+- 🌳 **Living surroundings**: Soft shadows, flowing water, swaying fractal trees, drifting clouds, a match being played, a waving crowd, birds by day and fireworks at night
 - 🎟️ **Booking links** to ticket sites once you find a seat
-- 🔗 **Shareable links** that remember the stadium and time of day
+- 🔗 **Shareable links** that remember the stadium, time of day and seat
 - 📱 **Responsive glass UI** for desktop, tablet and phone, with a draggable panel on phones
 
 <table>
@@ -59,13 +62,14 @@ Buying a ticket usually means guessing from a flat seating chart, and you only l
 
 ## Tech Stack
 
-![Stack](https://skillicons.dev/icons?i=react,ts,vite,threejs,tailwind)
+![Stack](https://skillicons.dev/icons?i=react,ts,vite,threejs,tailwind,blender) <a href="https://freesound.org"><img src="https://freesound.org/static/bw-frontend/public/favicons/apple-touch-icon.209c3d3b1a59.png" alt="Freesound" width="48"></a>
 
-| Role | Tech |
-| --- | --- |
-| UI | React 19, Tailwind CSS 4 |
-| 3D | Three.js, React Three Fiber, drei |
-| State | Zustand |
+| Role    | Tech                                             |
+| ------- | ------------------------------------------------ |
+| UI      | React 19, Tailwind CSS 4                         |
+| 3D      | Three.js, React Three Fiber, drei                |
+| Models  | Blender                                          |
+| Sound   | Web Audio with CC0 recordings from Freesound     |
 | Tooling | TypeScript, Vite, Biome (linting and formatting) |
 
 ## Quick Start
@@ -99,11 +103,17 @@ npm run dev
 | `npm run lint`    | Lint and check formatting (Biome)   |
 | `npm run format`  | Auto-fix lint issues and formatting |
 
+The 3D models in `public/models/` are generated. To rebuild them, install Blender and run:
+
+```sh
+blender -b -P scripts/blender/models.py
+```
+
 ## Deployment & Releases
 
 Every push to `main` runs the workflow in `.github/workflows/deploy.yml`. It has three jobs that run in order, and each one starts only if the previous one succeeds:
 
-1. **Build.** Checks out the code, installs dependencies with `npm ci` on Node 22, runs `npm run build`, and uploads `dist/` as the Pages artifact.
+1. **Build.** Checks out the code, installs dependencies with `npm ci` on Node 22, runs the lint and self-checks and `npm run build`, and uploads `dist/` as the Pages artifact.
 2. **Deploy.** Publishes that artifact to GitHub Pages, which updates the live site.
 3. **Release.** Creates a GitHub release with auto-generated notes. It is named `SightScreen vX.Y.Z` and tagged `vX.Y.Z`. The workflow finds the latest `v1.*.*` tag and raises the patch number by one. The first release is `v1.0.0`.
 

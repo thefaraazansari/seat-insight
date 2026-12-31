@@ -4,10 +4,14 @@ import {
   LinearMipmapLinearFilter,
   type MeshStandardMaterial,
   RepeatWrapping,
+  Vector4,
 } from 'three'
 
 /** Seconds, shared by every flowing surface. Environment advances it. */
 export const clockUniform = { value: 0 }
+
+/** The rocket the drone tour flies through: where it bursts, and the clock time it was fired (-1: not fired). */
+export const tourShot = { value: new Vector4(0, 0, 0, -1) }
 
 /** Tileable noise: R = height, G and B = its slope across and down (0.5 is flat). */
 export const noise = (() => {

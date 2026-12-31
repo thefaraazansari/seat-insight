@@ -225,7 +225,13 @@ export function createLayout(data: StadiumData) {
       const p2 = sm[(i + 1) % n]
       const p3 = sm[(i + 2) % n]
       // Catmull-Rom between the samples
-      return 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
+      return (
+        0.5 *
+        (2 * p1 +
+          (-p0 + p2) * u +
+          (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u +
+          (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3)
+      )
     }
   })()
   /** Boundary point and outward unit normal at angle t (non-oval grounds). */
@@ -287,7 +293,7 @@ export function createLayout(data: StadiumData) {
   }
   const factorAt = (t: number): number => {
     if (!fieldR) return 1
-    const deg = (((t * 180) / Math.PI) % 360 + 360) % 360
+    const deg = ((((t * 180) / Math.PI) % 360) + 360) % 360
     const i = standAtDeg(deg)
     if (i < 0) return 1
     const st = STANDS[i]
@@ -337,7 +343,7 @@ export function createLayout(data: StadiumData) {
     t1: number,
     N: number,
     skipEdge = -1,
-    ribbed = -1,
+    ribbed: number | number[] = -1,
   ) {
     const pos: number[] = []
     const col: number[] = []
@@ -353,7 +359,10 @@ export function createLayout(data: StadiumData) {
       for (let j = 0; j < N; j++) {
         const ta = t0 + ((t1 - t0) * j) / N
         const tb = t0 + ((t1 - t0) * (j + 1)) / N
-        const c = i === ribbed && j % 2 ? edgeColors[i].clone().multiplyScalar(0.9) : edgeColors[i]
+        const c =
+          [ribbed].flat().includes(i) && j % 2
+            ? edgeColors[i].clone().multiplyScalar(0.9)
+            : edgeColors[i]
         push(d0, y0, ta, c)
         push(d1, y1, ta, c)
         push(d1, y1, tb, c)
@@ -426,9 +435,10 @@ export function createLayout(data: StadiumData) {
     const stair = new Color('#e6e1d3')
     const windowCream = new Color('#efe6cf')
     // outer facade: pale concrete fins on top, glazed concourse band, darker base with openings
-    const facade = (brick
-      ? ['#b5503f', '#a24536', '#e9e2d2', '#d6cdb9', '#7d3a2f', '#8e4234']
-      : ['#cfcabd', '#b3aea1', '#2c3e54', '#bdb8ab', '#23252a', '#9b958a']
+    const facade = (
+      brick
+        ? ['#b5503f', '#a24536', '#e9e2d2', '#d6cdb9', '#7d3a2f', '#8e4234']
+        : ['#cfcabd', '#b3aea1', '#2c3e54', '#bdb8ab', '#23252a', '#9b958a']
     ).map((c) => new Color(c))
     const push = (d: number, y: number, t: number, c: Color) => {
       const [x, z] = ptOnStand(d, t)
@@ -457,15 +467,15 @@ export function createLayout(data: StadiumData) {
                     ? ads[Math.floor(j / 2) % ads.length]
                     : boards && k === WALL
                       ? boardCols[Math.floor(j / 3) % boardCols.length]
-                    : brick && k === WALL
-                      ? j % 3 === 1
-                        ? windowCream
-                        : kinds[0]
-                    : pav
-                      ? k === TREAD
-                        ? pavDeck
-                        : pavGlass
-                      : kinds[k]
+                      : brick && k === WALL
+                        ? j % 3 === 1
+                          ? windowCream
+                          : kinds[0]
+                        : pav
+                          ? k === TREAD
+                            ? pavDeck
+                            : pavGlass
+                          : kinds[k]
         push(d0, y0, ta, c)
         push(d1, y1, ta, c)
         push(d1, y1, tb, c)
@@ -479,7 +489,8 @@ export function createLayout(data: StadiumData) {
       [],
     )
     for (const t of [t0, t1])
-      for (const tri of tris) for (const k of tri) push(V.PROFILE[k][0], V.PROFILE[k][1], t, kinds[0])
+      for (const tri of tris)
+        for (const k of tri) push(V.PROFILE[k][0], V.PROFILE[k][1], t, kinds[0])
     const g = new BufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute(pos, 3))
     g.setAttribute('color', new Float32BufferAttribute(col, 3))
@@ -552,22 +563,27 @@ export function createLayout(data: StadiumData) {
       )
     }
     const tent = s.style === 'tent'
-    const prof: [number, number][] = [
-      [df, TOP + 0.5],
-      [db, TOP + 7.5],
-      [db, TOP + 8.1],
-      [df, TOP + 1.1],
-    ]
-    return sweep(
-      prof,
+    // gently arched canopy: the same curve as roof_y() in scripts/blender/models.py
+    const K = 8
+    const under = Array.from({ length: K + 1 }, (_, q): [number, number] => {
+      const u = q / K
+      return [df + (db - df) * u, TOP + 0.5 + 7 * u + 1.8 * Math.sin(Math.PI * u)]
+    })
+    const over = [...under].reverse().map(([d, y]): [number, number] => [d, y + 0.6])
+    const [low, back, high, front] = (
       tent
-        ? [new Color('#f1efe7'), new Color('#dedbd1'), new Color('#ffffff'), new Color('#9aa0a8')]
-        : [new Color('#cdd2db'), new Color('#8a929e'), new Color('#f4f6f9'), new Color('#3f4650')],
+        ? ['#f1efe7', '#dedbd1', '#ffffff', '#9aa0a8']
+        : ['#cdd2db', '#8a929e', '#f4f6f9', '#3f4650']
+    ).map((c) => new Color(c))
+    const each = (c: Color) => new Array<Color>(K).fill(c)
+    return sweep(
+      [...under, ...over],
+      [...each(low), back, ...each(high), front],
       rad(s.t0),
       rad(s.t1),
       24,
       -1,
-      2,
+      under.map((_, q) => K + 1 + q).slice(0, K),
     )
   }
 
@@ -656,10 +672,13 @@ export function createLayout(data: StadiumData) {
           const lo = (t: number) => P(df + 1, TOP + 3.2, t)
           const hi = (t: number) => P(df + 1, TOP + 8.2, t)
           parts.push(strut(lo(ta), lo(tb), 0.2, truss), strut(hi(ta), hi(tb), 0.2, truss))
-          parts.push(k % 2 ? strut(lo(ta), hi(tb), 0.09, truss) : strut(hi(ta), lo(tb), 0.09, truss))
+          parts.push(
+            k % 2 ? strut(lo(ta), hi(tb), 0.09, truss) : strut(hi(ta), lo(tb), 0.09, truss),
+          )
           parts.push(strut(lo(ta), hi(ta), 0.09, truss))
           parts.push(strut(lo(ta), P(df + 1, TOP + 1.4, ta), 0.09, truss)) // post down to the roof
-          if (k % 2 === 0) parts.push(strut(P(db + 0.7, TOP + 8.4, ta), P(db + 6, 0, ta), 0.35, steel)) // column from outside
+          if (k % 2 === 0)
+            parts.push(strut(P(db + 0.7, TOP + 8.4, ta), P(db + 6, 0, ta), 0.35, steel)) // column from outside
         }
       }
       return mergeGeometries(parts)
@@ -979,6 +998,7 @@ export function createLayout(data: StadiumData) {
     /** Per-stand profile access: rows, banner strips and outer depth differ between stands of a non-uniform ground. */
     STRIPS_OF: (i: number) => VARIANTS[i].STRIPS,
     OUTER_OF: (i: number) => VARIANTS[i].OUTER,
+    PROFILE_OF: (i: number) => VARIANTS[i].PROFILE,
     TOP_OF: (i: number) => VARIANTS[i].TOP,
     /**
      * How far from the field centre the built-up edge reaches at angle t: the boundary plus the depth of whichever
@@ -986,10 +1006,12 @@ export function createLayout(data: StadiumData) {
      */
     outerRadiusAt: (t: number) => {
       if (!fieldR) return Math.max(A, B) + OUTER
-      const deg = (((t * 180) / Math.PI) % 360 + 360) % 360
+      const deg = ((((t * 180) / Math.PI) % 360) + 360) % 360
       let reach = 14
       data.stands.forEach((st, i) => {
-        const inside = [0, -360, 360].some((o) => deg + o >= st.fromDeg - 2 && deg + o <= st.toDeg + 2)
+        const inside = [0, -360, 360].some(
+          (o) => deg + o >= st.fromDeg - 2 && deg + o <= st.toDeg + 2,
+        )
         if (inside) reach = Math.max(reach, (VARIANTS[i].OUTER + 3) * factorAt(t) + 1)
       })
       return fieldR(t) + reach

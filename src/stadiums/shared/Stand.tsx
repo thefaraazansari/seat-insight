@@ -1,11 +1,14 @@
-import { surface } from './surface'
-import { useFrame } from '@react-three/fiber'
+import { surface, clockUniform } from './surface'
+import { Line, useGLTF } from '@react-three/drei'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   BoxGeometry,
+  type BufferGeometry,
   CanvasTexture,
   Color,
   CylinderGeometry,
+  IcosahedronGeometry,
   DoubleSide,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -13,11 +16,11 @@ import {
   InstancedMesh,
   MathUtils,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
   RepeatWrapping,
   Shape,
-  SphereGeometry,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
@@ -29,11 +32,14 @@ import {
   buildStrip,
   buildTerrace,
   levelsOf,
+  PROFILE_OF,
   ptOnStand,
   stadium,
   STRIPS_OF,
 } from '../current'
+import { useModel } from './Models'
 import { useStadium } from '../../store/useStadium'
+import { TIMES } from '../../data/times'
 import { live } from './Environment'
 
 // every seat in a stand takes that stand's colour (the dot next to its name); the selected seat is bright yellow
@@ -46,10 +52,7 @@ const SELECTED_YELLOW = new Color('#ffd21a').multiplyScalar(1.9)
 const SELECTED_WHITE = new Color('#ffffff').multiplyScalar(2.2)
 const noRaycast = () => {}
 
-/**
- * One-piece moulded plastic stadium seat: a reclined back panel that runs down to the step, with the seat pan folded
- * forward out of it. No legs or armrests. Profile is drawn in (forward z, height y) and extruded across the width.
- */
+/** Plain folded-plate seat, for the overview where thousands are on screen and each is a few pixels. */
 function seatShape() {
   const sh = new Shape()
   sh.moveTo(-0.22, 0) //   back panel, rear face, bottom
@@ -63,42 +66,67 @@ function seatShape() {
   sh.closePath()
   return sh
 }
-function seatGeometry(rounded: boolean) {
-  const g = new ExtrudeGeometry(
-    seatShape(),
-    rounded
-      ? {
-          depth: 0.38,
-          bevelEnabled: true,
-          bevelSize: 0.025,
-          bevelThickness: 0.025,
-          bevelSegments: 1,
-        }
-      : { depth: 0.44, bevelEnabled: false },
-  )
+function seatGeometry() {
+  const g = new ExtrudeGeometry(seatShape(), { depth: 0.44, bevelEnabled: false })
   g.rotateY(-Math.PI / 2) // extrusion becomes the seat's width
   g.computeBoundingBox()
-  const w = (g.boundingBox!.max.x + g.boundingBox!.min.x) / 2
-  g.translate(-w, 0, 0)
-  g.setAttribute(
-    'color',
-    new Float32BufferAttribute(new Array(g.attributes.position.count * 3).fill(1), 3),
-  )
-  if (!rounded) return g
-  // thin dark crease across the seat at the bend between the sitting pan and the back support
-  const crease = new BoxGeometry(0.4, 0.02, 0.02).translate(0, 0.356, -0.158).toNonIndexed()
-  crease.setAttribute(
-    'color',
-    new Float32BufferAttribute(new Array(crease.attributes.position.count * 3).fill(0.12), 3),
-  )
-  return mergeGeometries([g, crease])
+  g.translate(-(g.boundingBox!.max.x + g.boundingBox!.min.x) / 2, 0, 0)
+  return painted(g, 1)
 }
-const seatHi = seatGeometry(true)
-const seatLo = seatGeometry(false)
+function painted(g: BufferGeometry, shade: number) {
+  const n = g.attributes.position.count * 3
+  g.setAttribute('color', new Float32BufferAttribute(new Array(n).fill(shade), 3))
+  return g
+}
+const seatLo = seatGeometry()
+
+/** Seats and spectators built by scripts/blender/models.py, used close up. */
+const CROWD = `${import.meta.env.BASE_URL}models/crowd.glb`
+useGLTF.preload(CROWD, false, false)
+
+/** A part of the seat: its shade is multiplied by the stand colour; steel parts keep their own metal. */
+function part(g: BufferGeometry, shade: number, steel = false) {
+  const flat = g.index ? g.toNonIndexed() : g
+  flat.deleteAttribute('uv')
+  const { position } = flat.attributes
+  const color = new Float32Array(position.count * 3)
+  for (let i = 0; i < position.count; i++) {
+    // baked occlusion: the foot of a seat sits in the shade of the row around it
+    const lit = steel ? 1 : 0.55 + 0.45 * Math.min(1, position.getY(i) / 0.6)
+    color.fill(shade * lit, i * 3, i * 3 + 3)
+  }
+  flat.setAttribute('color', new Float32BufferAttribute(color, 3))
+  flat.setAttribute(
+    'steel',
+    new Float32BufferAttribute(new Array(position.count).fill(steel ? 1 : 0), 1),
+  )
+  return flat
+}
+const block = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+  new BoxGeometry(w, h, d).translate(x, y, z)
+
+let moulded: BufferGeometry | undefined
+/** A moulded plastic shell on a steel frame with arm rests and a number plate. */
+function useSeat() {
+  const [shell] = useModel('seat', CROWD)
+  moulded ??= mergeGeometries([
+    part(shell.geometry.clone(), 1),
+    part(block(0.38, 0.015, 0.02, 0, 0.335, -0.15), 0.12), // crease where the pan meets the back
+    part(block(0.11, 0.05, 0.008, 0, 0.71, -0.325), 2.6), // number plate, on the side the row behind sees
+    ...[-1, 1].flatMap((side) => [
+      part(block(0.035, 0.29, 0.045, side * 0.15, 0.145, -0.08), 1, true), // leg
+      part(block(0.07, 0.012, 0.16, side * 0.15, 0.006, -0.08), 1, true), // foot plate
+      part(block(0.03, 0.22, 0.03, side * 0.228, 0.41, -0.14), 1, true), // arm post
+      part(block(0.045, 0.028, 0.34, side * 0.228, 0.53, -0.05), 0.16), // arm rest
+    ]),
+    part(block(0.34, 0.035, 0.035, 0, 0.27, -0.08), 1, true), // rail under the pan
+  ])
+  return moulded
+}
 
 // Spectators sitting on booked seats (first-person view only).
-const bodyGeo = new CylinderGeometry(0.17, 0.21, 0.5, 6).translate(0, 0.62, -0.06)
-const headGeo = new SphereGeometry(0.11, 6, 5).translate(0, 1.02, -0.06)
+const bodyGeo = new CylinderGeometry(0.17, 0.21, 0.5, 5, 1, true).translate(0, 0.62, -0.06)
+const headGeo = new IcosahedronGeometry(0.12, 0).translate(0, 1.02, -0.06)
 const bodyMat = new MeshStandardMaterial({ roughness: 0.9 })
 const headMat = new MeshStandardMaterial({ roughness: 0.8 })
 const SHIRTS = [
@@ -232,7 +260,6 @@ function flagTexture(arc: number) {
         g.fill()
       }
       g.restore()
-
     }
     // soft folds of cloth across the flag
     const fold = g.createLinearGradient(x, 0, x + fw, 0)
@@ -281,11 +308,15 @@ function nameTexture(name: string, accent: string, arc: number) {
   return t
 }
 
+/** Metres from your seat within which seats are drawn with their full frame; beyond it the difference cannot be seen. */
+const CLOSE = 16
+
 function TierSeats({ i, tier, mat }: { i: number; tier: number; mat: MeshStandardMaterial }) {
   const set = SEATS[i]
   const start = set.tierStart[tier]
   const count = set.tierStart[tier + 1] - start
   const ref = useRef<InstancedMesh>(null)
+  const seatHi = useSeat()
   const seatMode = useStadium((s) => s.mode === 'seat')
   const visible = useStadium(
     (s) =>
@@ -300,12 +331,33 @@ function TierSeats({ i, tier, mat }: { i: number; tier: number; mat: MeshStandar
       ? s.activeBlock.block
       : -1,
   )
-  const detail = useStadium((s) => s.activeStand === i)
   const enabled = useStadium((s) => s.mode === 'stand' && visible && s.activeBlock !== null)
   const selected = useStadium((s) =>
     s.selectedSeat?.stand === i ? s.selectedSeat.index - start : -1,
   )
   const hovered = useStadium((s) => (s.hoveredSeat?.stand === i ? s.hoveredSeat.index - start : -1))
+
+  // The full seat is some 300 triangles, too many for every seat of a ground. It is drawn only near your own
+  // seat, or for the block you have opened; those are left out of the plain mesh that draws everything else.
+  const eye = useStadium((s) => (s.mode === 'seat' ? s.selectedSeat : null))
+  const close = useMemo(() => {
+    const out: number[] = []
+    const from = eye && SEATS[eye.stand]
+    for (let k = 0; k < count; k++) {
+      const g = start + k
+      const near =
+        from &&
+        Math.hypot(
+          set.x[g] - from.x[eye.index],
+          set.y[g] - from.y[eye.index],
+          set.z[g] - from.z[eye.index],
+        ) < CLOSE
+      if (near || (blockOnly >= 0 && set.block[g] === blockOnly)) out.push(k)
+    }
+    return out
+  }, [eye, blockOnly, set, start, count])
+  const slot = useMemo(() => new Map(close.map((k, n) => [k, n])), [close])
+  const closeRef = useRef<InstancedMesh>(null)
 
   const paint = (k: number, sel: number, hov: number) => {
     const c = seatMode
@@ -318,6 +370,12 @@ function TierSeats({ i, tier, mat }: { i: number; tier: number; mat: MeshStandar
           ? STAND_HOVER[i]
           : STAND_COLORS[i]
     ref.current!.setColorAt(k, c)
+    const n = slot.get(k)
+    if (n !== undefined) closeRef.current?.setColorAt(n, c)
+  }
+  const recolour = () => {
+    for (const m of [ref.current, closeRef.current])
+      if (m?.instanceColor) m.instanceColor.needsUpdate = true
   }
 
   useLayoutEffect(() => {
@@ -342,54 +400,125 @@ function TierSeats({ i, tier, mat }: { i: number; tier: number; mat: MeshStandar
       else if (set.block[g] !== blockOnly) o.scale.setScalar(0.0001)
       else o.scale.set(1.04 * narrow, 1.3, 1.2) // a bit larger in the zoomed block view; still clear of the neighbours
       o.updateMatrix()
+      const n = slot.get(k)
+      if (n !== undefined) {
+        closeRef.current?.setMatrixAt(n, o.matrix)
+        o.scale.setScalar(0.0001)
+        o.updateMatrix()
+      }
       m.setMatrixAt(k, o.matrix)
     }
     m.instanceMatrix.needsUpdate = true
-  }, [set, start, count, blockOnly])
+    const c = closeRef.current
+    if (c) {
+      c.instanceMatrix.needsUpdate = true
+      c.computeBoundingSphere()
+    }
+  }, [set, start, count, blockOnly, slot])
 
   useLayoutEffect(() => {
     for (let k = 0; k < count; k++) paint(k, selected, hovered)
-    if (ref.current!.instanceColor) ref.current!.instanceColor.needsUpdate = true
+    recolour()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seatMode, count])
+  }, [seatMode, count, slot])
 
   const prev = useRef<number[]>([])
   useLayoutEffect(() => {
     for (const k of [...prev.current, selected, hovered])
       if (k >= 0 && k < count) paint(k, selected, hovered)
     prev.current = [selected, hovered]
-    if (ref.current!.instanceColor) ref.current!.instanceColor.needsUpdate = true
+    recolour()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, hovered])
 
   if (count === 0) return null
+  /** pointer handling for a mesh whose instance n is seat number at(n) of this tier */
+  const pointer = (at: (n: number) => number) => ({
+    raycast: enabled ? InstancedMesh.prototype.raycast : noRaycast,
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      if (e.instanceId === undefined) return
+      e.stopPropagation()
+      useStadium.getState().hoverSeat({ stand: i, index: start + at(e.instanceId) })
+    },
+    onPointerOut: () => useStadium.getState().hoverSeat(null),
+    onClick: (e: ThreeEvent<MouseEvent>) => {
+      if (e.delta > 4 || e.instanceId === undefined) return
+      e.stopPropagation()
+      useStadium.getState().selectSeat({ stand: i, index: start + at(e.instanceId) })
+      useStadium.getState().enterSeat() // straight into the spectator view
+    },
+  })
   return (
-    <instancedMesh
-      ref={ref}
-      args={[seatHi, mat, count]}
-      geometry={detail || seatMode ? seatHi : seatLo}
-      visible={visible}
-      raycast={enabled ? InstancedMesh.prototype.raycast : noRaycast}
-      onPointerMove={(e) => {
-        if (e.instanceId === undefined) return
-        e.stopPropagation()
-        useStadium.getState().hoverSeat({ stand: i, index: start + e.instanceId })
-      }}
-      onPointerOut={() => useStadium.getState().hoverSeat(null)}
-      onClick={(e) => {
-        if (e.delta > 4 || e.instanceId === undefined) return
-        e.stopPropagation()
-        useStadium.getState().selectSeat({ stand: i, index: start + e.instanceId })
-        useStadium.getState().enterSeat() // straight into the spectator view
-      }}
-    />
+    <>
+      <instancedMesh
+        ref={ref}
+        args={[seatLo, mat, count]}
+        visible={visible}
+        {...pointer((n) => n)}
+      />
+      {close.length > 0 && (
+        <instancedMesh
+          key={close.length}
+          ref={closeRef}
+          args={[seatHi, mat, close.length]}
+          visible={visible}
+          {...pointer((n) => close[n])}
+        />
+      )}
+    </>
   )
 }
 
+const NEAR = 25 // metres from your seat within which spectators are drawn in full
+
+const shirtMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
+
+const FANS = ['fanSit', 'fanCheer', 'fanPhone']
+const WAVE_EVERY = 30 // seconds from one Mexican wave to the next
+const WAVE_LAP = 18 // seconds the wave takes to go round
+
+/**
+ * Makes each spectator move on their own, on the graphics card, so a whole stand costs no more than a still one.
+ * The seated sway; those on their feet also jump.
+ */
+function lively(m: MeshStandardMaterial, jumps = false) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uClock = clockUniform
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uClock;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          // the same number for a body and its head, as both stand on the same spot
+          float who = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+          transformed.x += sin(uClock * (1.5 + who) + who * 9.0) * 0.07 * clamp(position.y * 1.5 - 0.6, 0.0, 1.0);
+          ${jumps ? 'transformed.y += abs(sin(uClock * (5.0 + who * 3.0) + who * 20.0)) * 0.3;' : ''}
+          // Mexican wave: every WAVE_EVERY seconds it runs once round the ground, each person rising as it passes
+          float round = atan(instanceMatrix[3].z, instanceMatrix[3].x) / 6.2831853 + 0.5;
+          float behind = (mod(uClock, ${WAVE_EVERY}.0) / ${WAVE_LAP}.0 - round) / 0.1;
+          float wave = behind > 0.0 && behind < 1.0 ? sin(behind * 3.14159265) : 0.0;
+          // up out of the seat and stretched tall, as with both arms raised, so it reads from across the ground
+          transformed.y += wave * (0.8 + max(position.y - 0.6, 0.0) * 1.4);
+        #endif`,
+      )
+  }
+  m.customProgramCacheKey = () => `lively:${jumps}`
+  return m
+}
+const standingShirtMat = lively(shirtMat.clone(), true)
+const standingSkinMat = lively(headMat.clone(), true)
+for (const m of [bodyMat, headMat, shirtMat]) lively(m)
+
 function Crowd({ i, tier }: { i: number; tier: number }) {
   const set = SEATS[i]
-  const seatMode = useStadium((s) => s.mode === 'seat')
-  const picked = useStadium((st) => (st.selectedSeat?.stand === i ? st.selectedSeat.index : -1))
+  // the ground is full in the stadium view and from a seat; an opened stand is left empty, to show its seats
+  const shown = useStadium((s) => s.mode !== 'stand')
+  const picked = useStadium((st) => (st.mode === 'seat' ? st.selectedSeat : null))
+  const sit = useModel(FANS[0], CROWD)
+  const cheer = useModel(FANS[1], CROWD)
+  const phone = useModel(FANS[2], CROWD)
+  const meshes = useRef<(InstancedMesh | null)[]>([])
   const body = useRef<InstancedMesh>(null)
   const head = useRef<InstancedMesh>(null)
   const idx = useMemo(() => {
@@ -398,55 +527,175 @@ function Crowd({ i, tier }: { i: number; tier: number }) {
       if (hash(i * 7919 + g * 31) < 0.62) out.push(g)
     return out
   }, [set, tier])
-  useLayoutEffect(() => {
-    if (!seatMode || !body.current || !head.current) return
-    const o = new Object3D()
-    idx.forEach((g, k) => {
-      const h = hash(i * 100003 + g)
-      o.position.set(set.x[g], set.y[g], set.z[g])
-      o.rotation.y = set.rot[g]
-      if (g === picked)
-        o.scale.setScalar(0.0001) // nobody sits in your own seat
-      else o.scale.set(1, 0.92 + h * 0.2, 1)
-      o.updateMatrix()
-      body.current!.setMatrixAt(k, o.matrix)
-      head.current!.setMatrixAt(k, o.matrix)
-      body.current!.setColorAt(k, SHIRTS[Math.floor(hash(g * 7 + i) * SHIRTS.length)])
-      head.current!.setColorAt(k, SKIN[Math.floor(hash(g * 13 + i) * SKIN.length)])
-    })
-    for (const m of [body.current, head.current]) {
-      m.instanceMatrix.needsUpdate = true
-      m.instanceColor!.needsUpdate = true
+  // neighbours get modelled people, one list per pose; everyone further off stays a simple shape
+  const { near, far } = useMemo(() => {
+    const near: number[][] = FANS.map(() => [])
+    const far: number[] = []
+    if (!shown || !picked) return { near, far: shown ? idx : far }
+    const eye = SEATS[picked.stand]
+    const e = picked.index
+    for (const g of idx) {
+      if (picked.stand === i && g === e) continue // nobody sits in your own seat
+      const d = Math.hypot(set.x[g] - eye.x[e], set.y[g] - eye.y[e], set.z[g] - eye.z[e])
+      if (d > NEAR) far.push(g)
+      else {
+        const h = hash(g * 17 + i)
+        near[h < 0.78 ? 0 : h < 0.9 ? 1 : 2].push(g) // most sit; some are up cheering, a few film
+      }
     }
-  }, [seatMode, idx, i, set, picked])
+    return { near, far }
+  }, [shown, picked, idx, i, set])
+  useLayoutEffect(() => {
+    if (!shown) return
+    const o = new Object3D()
+    const fill = (list: number[], parts: (InstancedMesh | null)[]) => {
+      list.forEach((g, k) => {
+        const h = hash(i * 100003 + g)
+        o.position.set(set.x[g], set.y[g], set.z[g])
+        o.rotation.y = set.rot[g]
+        o.scale.set(1, 0.92 + h * 0.16, 1)
+        o.updateMatrix()
+        for (const m of parts) m?.setMatrixAt(k, o.matrix)
+        parts[0]?.setColorAt(k, SHIRTS[Math.floor(hash(g * 7 + i) * SHIRTS.length)])
+        parts[1]?.setColorAt(k, SKIN[Math.floor(hash(g * 13 + i) * SKIN.length)])
+      })
+      for (const m of parts) {
+        if (!m) continue
+        m.count = list.length
+        m.instanceMatrix.needsUpdate = true
+        if (m.instanceColor) m.instanceColor.needsUpdate = true
+        m.computeBoundingSphere()
+      }
+    }
+    fill(far, [body.current, head.current])
+    near.forEach((list, v) => fill(list, [meshes.current[v * 2], meshes.current[v * 2 + 1]]))
+  }, [shown, near, far, i, set])
   if (!idx.length) return null
+  const room = (n: number) => Math.max(1, n)
   return (
-    <group visible={seatMode}>
-      <instancedMesh ref={body} args={[bodyGeo, bodyMat, idx.length]} raycast={noRaycast} />
-      <instancedMesh ref={head} args={[headGeo, headMat, idx.length]} raycast={noRaycast} />
+    <group visible={shown}>
+      <instancedMesh
+        key={`body${far.length}`}
+        ref={body}
+        args={[bodyGeo, bodyMat, room(far.length)]}
+        raycast={noRaycast}
+      />
+      <instancedMesh
+        key={`head${far.length}`}
+        ref={head}
+        args={[headGeo, headMat, room(far.length)]}
+        raycast={noRaycast}
+      />
+      {[sit, cheer, phone].flatMap((parts, v) =>
+        ['shirt', 'skin'].map((part, k) => {
+          const mesh = parts.find((p) => p.name.endsWith(part))!
+          return (
+            <instancedMesh
+              key={`${FANS[v]}${part}${near[v].length}`}
+              ref={(m) => void (meshes.current[v * 2 + k] = m)}
+              args={[
+                mesh.geometry,
+                // pose 1 is on their feet
+                v === 1 ? (k ? standingSkinMat : standingShirtMat) : k ? headMat : shirtMat,
+                room(near[v].length),
+              ]}
+              raycast={noRaycast}
+            />
+          )
+        }),
+      )}
     </group>
   )
 }
 
 /** Seats keep a soft self-lit glow after dark so the colours stay readable, without getting too bright. */
+/** Seat plastic (a glossy moulded skin over a grained body) and, on the parts marked `steel`, metal. */
 function seatMaterial() {
-  const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.05 })
+  const m = new MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: 0.42,
+    metalness: 0,
+    clearcoat: 0.4,
+    clearcoatRoughness: 0.3,
+  })
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = { value: 0 }
     sh.uniforms.uDim = { value: 1 }
     sh.uniforms.uDull = { value: 0 }
     m.userData.sh = sh
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float steel;\nvarying float vSteel;',
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSteel = steel;')
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uGlow;\nuniform float uDim;\nuniform float uDull;',
+        '#include <common>\nuniform float uGlow;\nuniform float uDim;\nuniform float uDull;\nvarying float vSteel;',
+      )
+      // galvanised steel keeps its own colour, whatever the stand is painted
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.52, 0.55), vSteel);',
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.3, vSteel);',
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.85, vSteel);',
       )
       .replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\nfloat lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), uDull) * uDim;\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow;',
       )
   }
-  return m
+  // the grain of injection-moulded plastic: uneven shine and a fine pebbled surface
+  return surface(m, { scale: 0.35, tint: 0.08, rough: 0.3, bump: 0.22 })
+}
+
+/** Edge of the hovered stand, drawn over everything in the hover highlight colour. */
+function HoverBorder({ i }: { i: number }) {
+  const show = useStadium((s) => s.mode === 'overview' && s.hoveredStand === i)
+  const color = useStadium((s) => TIMES[s.time].highlight)
+  const points = useMemo(() => {
+    const { t0, t1 } = STANDS[i]
+    // from the front wall to the highest point at the back of the seats; straight sides, because following every
+    // step stacks the see-through line caps into blobs
+    const profile = PROFILE_OF(i)
+    const front = profile[0]
+    const back = profile.reduce((best, p) => (p[1] > best[1] ? p : best), front)
+    const at = ([d, y]: readonly number[], deg: number): [number, number, number] => {
+      const [x, z] = ptOnStand(d, (deg * Math.PI) / 180)
+      return [x, y + 0.6, z]
+    }
+    const steps = Math.ceil(Math.abs(t1 - t0) / 4) // one segment per 4°, so long stands stay round
+    const arc = (p: readonly number[], from: number, to: number) =>
+      Array.from({ length: steps + 1 }, (_, q) => at(p, from + ((to - from) * q) / steps))
+    return [...arc(front, t0, t1), ...arc(back, t1, t0), at(front, t0)]
+  }, [i])
+  if (!show) return null
+  // a thin bright line over two wider faint ones reads as a glow without a bloom pass
+  return [
+    [7, 0.1],
+    [4, 0.22],
+    [1.5, 1],
+  ].map(([width, opacity]) => (
+    <Line
+      key={width}
+      points={points}
+      color={color}
+      lineWidth={width}
+      opacity={opacity}
+      depthTest={false}
+      depthWrite={false}
+      transparent
+      renderOrder={10}
+      raycast={noRaycast}
+    />
+  ))
 }
 
 export function StandView({ i }: { i: number }) {
@@ -454,10 +703,7 @@ export function StandView({ i }: { i: number }) {
   const terrace = useMemo(() => buildTerrace(stand), [stand])
   const roof = useMemo(() => (stand.roof ? buildRoof(stand) : null), [stand])
   const rim = useMemo(() => (stand.roof ? buildRim(stand) : null), [stand])
-  const strips = useMemo(
-    () => STRIPS_OF(i).map((_, k) => buildStrip(stand, k)),
-    [stand, i],
-  )
+  const strips = useMemo(() => STRIPS_OF(i).map((_, k) => buildStrip(stand, k)), [stand, i])
   // strip 0 is the lower banner (between levels 1 and 2): the stand's name; strip 1 is the top banner: flags
   const labelMats = useMemo(() => {
     // length in metres of banner strip k along the stand, measured on the real curve
@@ -489,15 +735,21 @@ export function StandView({ i }: { i: number }) {
       }),
     ]
   }, [stand, i])
-  const masts = useMemo(() => (stand.roof && stand.masts !== false ? buildMasts(stand) : null), [stand])
+  const masts = useMemo(
+    () => (stand.roof && stand.masts !== false ? buildMasts(stand) : null),
+    [stand],
+  )
   const mats = useMemo(
     () => ({
-      terrace: surface(new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.85 }), {
-        scale: 5,
-        tint: 0.3,
-        rough: 0.3,
-        bump: 0.25,
-      }),
+      terrace: surface(
+        new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.85 }),
+        {
+          scale: 5,
+          tint: 0.3,
+          rough: 0.3,
+          bump: 0.25,
+        },
+      ),
       seat: seatMaterial(),
       roof: surface(
         new MeshStandardMaterial({
@@ -545,9 +797,9 @@ export function StandView({ i }: { i: number }) {
       sh.uniforms.uDull.value = night * 0.3
     }
     mats.terrace.emissive.copy(live.highlight)
-    mats.terrace.emissiveIntensity = a.hl * 0.22
+    mats.terrace.emissiveIntensity = a.hl * 0.17
     mats.seat.emissive.copy(live.highlight)
-    mats.seat.emissiveIntensity = a.hl * 0.12
+    mats.seat.emissiveIntensity = a.hl * 0.09
     // roofs are solid fabric; hover softens them a little, and they fade away in the stand view
     const roofTarget = st.mode === 'stand' ? 0 : hov ? 0.6 : 1 // no roof or masts while you are looking at the seats of a stand
     mats.roof.opacity = MathUtils.lerp(mats.roof.opacity, roofTarget, k)
@@ -597,6 +849,7 @@ export function StandView({ i }: { i: number }) {
           ))}
         </group>
       </group>
+      <HoverBorder i={i} />
       {roof && <mesh geometry={roof} material={mats.roof} />}
       {rim && <mesh geometry={rim} material={mats.rim} />}
     </>

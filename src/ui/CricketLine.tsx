@@ -22,7 +22,7 @@ export function CricketLine() {
   }, [])
   return (
     <>
-      {MESSAGES[(START + Math.floor(t / 4)) % MESSAGES.length]}{" "}
+      {MESSAGES[(START + Math.floor(t / 4)) % MESSAGES.length]}{' '}
       <span className="inline-block w-[1.1em] text-left">{'.'.repeat((t % 3) + 1)}</span>
     </>
   )

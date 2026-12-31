@@ -1,7 +1,35 @@
+import { useGLTF } from '@react-three/drei'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, type InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
+import {
+  type BufferGeometry,
+  Color,
+  type InstancedMesh,
+  type Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  Vector3,
+} from 'three'
 import { sway } from './surface'
-import { fractalTree } from './trees'
+
+/** Fractal trees built by scripts/blender/models.py: three shapes, each with a coarse copy. */
+const FILE = `${import.meta.env.BASE_URL}models/trees.glb`
+useGLTF.preload(FILE, false, false)
+const NAMES = ['tree0', 'tree1', 'tree2', 'tree0far', 'tree1far', 'tree2far']
+const CROWN = new Vector3(0, 0.55, 0)
+
+/** Leaf normals point out from the middle of the crown, so light falls across the canopy as on one soft mass. */
+function softCrown(g: BufferGeometry) {
+  if (g.userData.soft) return g
+  const { position, normal, color } = g.attributes
+  const v = new Vector3()
+  for (let i = 0; i < position.count; i++) {
+    if (color.getY(i) <= color.getX(i)) continue // bark
+    v.fromBufferAttribute(position, i).sub(CROWN).normalize()
+    normal.setXYZ(i, v.x, v.y, v.z)
+  }
+  g.userData.soft = true
+  return g
+}
 
 const hash1 = (n: number) => {
   const x = Math.sin(n * 12.9898) * 43758.5453
@@ -23,9 +51,10 @@ export function Trees({
 }) {
   const meshes = useRef<(InstancedMesh | null)[]>([])
   // three shapes in full detail for the parks by the ground, and their coarse copies further out
+  const { scene } = useGLTF(FILE, false, false)
   const shapes = useMemo(
-    () => [false, true].flatMap((far) => [11, 47, 93].map((seed) => fractalTree(seed, far))),
-    [],
+    () => NAMES.map((n) => softCrown((scene.getObjectByName(n) as Mesh).geometry)),
+    [scene],
   )
   const groups = useMemo(() => {
     const out = shapes.map(() => [] as [number, number, number][])

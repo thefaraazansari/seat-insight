@@ -1,7 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import {
-  BoxGeometry,
   BufferGeometry,
   Color,
   CylinderGeometry,
@@ -19,8 +18,8 @@ import {
   MeshStandardMaterial,
   Object3D,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { glowTexture, live } from '../../shared/Environment'
+import { useModel } from '../../shared/Models'
 
 type Pt = [number, number]
 
@@ -244,31 +243,10 @@ export function makeTracks(rails: Pt[][]): Tracks | null {
 }
 
 // ---------- rolling stock: a 12-car suburban EMU (local +z is forward) ----------
+const TRAINS = `${import.meta.env.BASE_URL}models/vehicles.glb`
 const CARS = 12
 const CAR_L = 20.4
 const COUPLE = 1.0
-function box(w: number, h: number, l: number, y: number, z: number, c: string) {
-  const g = new BoxGeometry(w, h, l).translate(0, y, z).toNonIndexed()
-  const col = new Color(c)
-  g.setAttribute(
-    'color',
-    new Float32BufferAttribute(
-      new Array(g.attributes.position.count).fill(0).flatMap(() => [col.r, col.g, col.b]),
-      3,
-    ),
-  )
-  return g
-}
-// bold livery so the train reads clearly from the overview: white body, pink skirt, light-pink band, light roof
-const BODY = mergeGeometries([
-  box(3.3, 3.8, CAR_L, 2.65, 0, '#f5f6f8'),
-  box(3.34, 1.6, CAR_L - 0.06, 1.55, 0, '#f55aae'),
-  box(3.34, 0.32, CAR_L - 0.06, 3.55, 0, '#ffd3e8'),
-  box(2.8, 0.3, CAR_L - 1.4, 4.7, 0, '#c9ced6'),
-  box(2.9, 0.7, CAR_L - 4, 0.6, 0, '#1b1d21'),
-  box(1.3, 0.4, 1.8, 5.0, 3, '#4a4f58'),
-])
-const WINDOWS = box(3.37, 1.0, CAR_L - 1.4, 3.05, 0, '#ffffff')
 const TRAIN_LEN = CARS * (CAR_L + COUPLE)
 const PER_TRACK = 1
 
@@ -280,6 +258,8 @@ interface Train {
 }
 
 export function Railway({ tracks }: { tracks: Tracks | null }) {
+  const body = useModel('emu', TRAINS)[0].geometry
+  const windows = useModel('emuWin', TRAINS)[0].geometry
   const { bed, wires, poles, routes } = useMemo(() => {
     const pos: number[] = []
     const rs: number[] = []
@@ -529,13 +509,13 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
       />
       <instancedMesh
         ref={bodyMesh}
-        args={[BODY, mats.body, total]}
+        args={[body, mats.body, total]}
         frustumCulled={false}
         raycast={() => {}}
       />
       <instancedMesh
         ref={winMesh}
-        args={[WINDOWS, mats.win, total]}
+        args={[windows, mats.win, total]}
         frustumCulled={false}
         raycast={() => {}}
       />

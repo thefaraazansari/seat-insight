@@ -23,6 +23,7 @@ import {
   SphereGeometry,
 } from 'three'
 import { A, B, TOWERS as STADIUM_TOWERS } from '../current'
+import { useModel } from './Models'
 import { TIMES, type TimePreset } from '../../data/times'
 import { useStadium } from '../../store/useStadium'
 import { clockUniform, noise, surface } from './surface'
@@ -142,7 +143,7 @@ export const glowTexture = (() => {
 })()
 
 /** Floodlight masts: the stadium's own list when it has one, else a ring of six towers around the bowl. */
-const TOWERS: { x: number; z: number; h: number; style?: 'white'; rotY: number }[] = (
+export const TOWERS: { x: number; z: number; h: number; style?: 'white'; rotY: number }[] = (
   STADIUM_TOWERS ??
   [30, 90, 150, 210, 270, 330].map((deg) => {
     const t = (deg * Math.PI) / 180
@@ -321,6 +322,9 @@ const beams = TOWERS.map((t) => {
 })
 
 function Floodlights() {
+  const mast = useModel('mast')
+  const headWhite = useModel('headWhite')
+  const headBank = useModel('headBank')
   const hide = useStadium((st) => st.mode === 'stand') // towers are out of the way in the stand view; their light stays
   const lights = useRef<(SpotLight | null)[]>([])
   const glows = useRef<(MeshBasicMaterial | null)[]>([])
@@ -359,37 +363,37 @@ function Floodlights() {
     <>
       {TOWERS.map((t, i) => (
         <group key={i} position={[t.x, 0, t.z]} rotation-y={t.rotY}>
-          <mesh position-y={t.h / 2} visible={!hide}>
-            <cylinderGeometry
-              args={t.style === 'white' ? [0.5, 1.1, t.h, 12] : [0.6, 1.1, t.h, 8]}
-            />
-            <meshStandardMaterial
-              color={t.style === 'white' ? '#f1f3f6' : '#8a93a3'}
-              roughness={0.7}
-            />
-          </mesh>
+          <group scale={[1, t.h, 1]} visible={!hide}>
+            {mast.map((p) => (
+              <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
+            ))}
+          </group>
           {t.style === 'white' ? (
             // tall white pole carrying one big square bank of lamps, tilted slightly down towards the ground
             <group position={[0, t.h + 5, 0]} rotation-x={0.12} visible={!hide}>
-              <mesh position={[0, 0, -0.5]}>
-                <boxGeometry args={[15, 14, 1.2]} />
-                <meshStandardMaterial color="#e4e7ec" roughness={0.6} />
-              </mesh>
+              <group position-z={0.2}>
+                {headWhite.map((p) => (
+                  <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
+                ))}
+              </group>
               <mesh
                 position={[0, 0, 0.3]}
                 material={[casing, casing, casing, casing, lamps, casing]}
               >
                 <boxGeometry args={[13.6, 13.2, 0.6]} />
               </mesh>
-              <mesh position={[0, -8.5, -0.5]}>
-                <boxGeometry args={[3, 3, 2]} />
-                <meshStandardMaterial color="#e4e7ec" roughness={0.6} />
-              </mesh>
             </group>
           ) : (
-            <mesh position={[0, t.h + 2, 0.4]} material={faces} visible={!hide}>
-              <boxGeometry args={[11, 6, 1]} />
-            </mesh>
+            <group position-y={t.h + 2} visible={!hide}>
+              <group position-z={0.2}>
+                {headBank.map((p) => (
+                  <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
+                ))}
+              </group>
+              <mesh position-z={0.4} material={faces}>
+                <boxGeometry args={[11, 6, 1]} />
+              </mesh>
+            </group>
           )}
           {/* glow is a one-sided plane facing the stadium, so nothing shines out of the back */}
           <mesh position={[0, t.h + (t.style === 'white' ? 5 : 2), 1.6]} visible={!hide}>

@@ -38,7 +38,7 @@ export const TIMES: Record<TimeOfDay, TimePreset> = {
     flood: 0,
     stars: 0,
     exposure: 1,
-    highlight: '#ffb703',
+    highlight: '#ffe58f',
   },
   evening: {
     label: 'Evening',
@@ -56,7 +56,7 @@ export const TIMES: Record<TimeOfDay, TimePreset> = {
     flood: 0.3,
     stars: 0,
     exposure: 1,
-    highlight: '#ffe08a',
+    highlight: '#ffe9a6',
   },
   night: {
     label: 'Night',
@@ -74,6 +74,6 @@ export const TIMES: Record<TimeOfDay, TimePreset> = {
     flood: 1,
     stars: 1,
     exposure: 1.1,
-    highlight: '#fff0b0',
+    highlight: '#fff0b8',
   },
 }
