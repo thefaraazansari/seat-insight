@@ -1,3 +1,4 @@
+import { noRaycast } from './Models'
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
@@ -721,7 +722,7 @@ export function Traffic({
             ref={(m) => void (meshes.current[k] = m)}
             args={[models[k].geometry, mats.body, counts[k]]}
             frustumCulled={false}
-            raycast={() => {}}
+            raycast={noRaycast}
           />
         ) : null,
       )}
@@ -731,7 +732,7 @@ export function Traffic({
         geometry={lightGeo}
         material={mats.glow}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
     </group>
   )

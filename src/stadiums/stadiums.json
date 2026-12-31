@@ -112,9 +112,7 @@
     ],
     "folder": "wankhede-mumbai",
     "city": "Mumbai",
-    "country": "India",
     "flag": "in",
-    "blurb": "The home of Mumbai Indians and the 2011 World Cup final.",
     "listOrder": [
       "Sachin Tendulkar Stand",
       "North Stand",
@@ -283,9 +281,7 @@
     ],
     "folder": "melbourne-mcg",
     "city": "Melbourne",
-    "country": "Australia",
     "flag": "au",
-    "blurb": "The \"G\": home of the Boxing Day Test and the AFL Grand Final.",
     "listOrder": ["MCC Members Reserve", "Olympic Stand", "Shane Warne Stand", "Ponsford Stand"],
     "tickets": [
       {

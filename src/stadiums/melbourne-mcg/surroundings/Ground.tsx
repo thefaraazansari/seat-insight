@@ -1,13 +1,7 @@
 import { useMemo } from 'react'
-import {
-  BufferGeometry,
-  CanvasTexture,
-  Float32BufferAttribute,
-  SRGBColorSpace,
-  type MeshStandardMaterial,
-} from 'three'
-import { ptOnStand } from '../data/layout'
-import { surface } from '../../shared/surface'
+import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { ptOnStand } from '../../current'
+import { Pitch, stripes, turfGrain } from '../../shared/Pitch'
 
 /** Boundary rope: metres inside the edge of the grass (negative = towards the pitch). */
 export const ROPE_D = -3
@@ -30,31 +24,8 @@ function band(d0: number, d1: number, y: number) {
   return g
 }
 
-const patched = new WeakSet<MeshStandardMaterial>()
-/** Ref callback: add grain to a declared material, once. */
-const grain = (opts: Parameters<typeof surface>[1]) => (m: MeshStandardMaterial | null) => {
-  if (!m || patched.has(m)) return
-  patched.add(m)
-  surface(m, opts).needsUpdate = true
-}
-const turfGrain = grain({ scale: 9, tint: 0.3, rough: 0.2, bump: 0.2 })
-const pitchGrain = grain({ scale: 3, tint: 0.35, bump: 0.3 })
-
 export function Ground() {
-  const grass = useMemo(() => {
-    const c = document.createElement('canvas')
-    c.width = 1024
-    c.height = 16
-    const g = c.getContext('2d')!
-    const n = 20 // mowing stripes
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = i % 2 ? '#2d8a39' : '#3fa04a'
-      g.fillRect((i * 1024) / n, 0, 1024 / n, 16)
-    }
-    const t = new CanvasTexture(c)
-    t.colorSpace = SRGBColorSpace
-    return t
-  }, [])
+  const grass = useMemo(() => stripes(20), []) // mowing stripes
   const { turf, rope } = useMemo(() => {
     const pos: number[] = []
     const uv: number[] = []
@@ -80,35 +51,7 @@ export function Ground() {
       <mesh geometry={rope}>
         <meshBasicMaterial color="#ffffff" side={2} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position-y={0.03}>
-        <ringGeometry args={[27.2, 27.5, 96]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.55} />
-      </mesh>
-      {/* the 22-yard pitch, running north-south, with creases and stumps */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.04}>
-        <planeGeometry args={[3.05, 20.12]} />
-        <meshStandardMaterial ref={pitchGrain} color="#c9b27c" roughness={1} />
-      </mesh>
-      {[-1, 1].map((e) => (
-        <group key={e}>
-          <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, e * 8.84]}>
-            <planeGeometry args={[3.66, 0.06]} />
-            <meshBasicMaterial color="#fff" />
-          </mesh>
-          {[-0.13, 0, 0.13].map((x) => (
-            <mesh key={x} position={[x, 0.48, e * 10.06]}>
-              <cylinderGeometry args={[0.036, 0.036, 0.96, 8]} />
-              <meshStandardMaterial color="#f3ead2" />
-            </mesh>
-          ))}
-          {[-0.065, 0.065].map((x) => (
-            <mesh key={x} position={[x, 0.975, e * 10.06]}>
-              <boxGeometry args={[0.13, 0.026, 0.04]} />
-              <meshStandardMaterial color="#d9c48a" />
-            </mesh>
-          ))}
-        </group>
-      ))}
+      <Pitch />
     </group>
   )
 }

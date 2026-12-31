@@ -29,6 +29,13 @@ const emit = () => {
 }
 const isOn = () => !muted && audio?.ctx.state === 'running'
 
+/** Resolves once sound is wanted, so a muted visitor downloads no recordings. */
+let wanted: () => void = () => {}
+const heard = new Promise<void>((resolve) => {
+  wanted = resolve
+})
+if (!muted) wanted()
+
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 function gain(ctx: AudioContext, value: number, to: AudioNode) {
@@ -77,7 +84,8 @@ const samples = new Map<string, Promise<AudioBuffer>>()
 function play(a: Audio, name: string, level: number, out: AudioNode, loop = false) {
   let buffer = samples.get(name)
   if (!buffer) {
-    buffer = fetch(`${import.meta.env.BASE_URL}sounds/${name}.m4a`)
+    buffer = heard
+      .then(() => fetch(`${import.meta.env.BASE_URL}sounds/${name}.m4a`))
       .then((r) => r.arrayBuffer())
       .then((b) => a.ctx.decodeAudioData(b))
     samples.set(name, buffer)
@@ -171,7 +179,8 @@ export function startAmbience(sea: boolean) {
 
   let claps = 0
   const nextApplause = () => {
-    if (ctx.state === 'running' && crowd.gain.value > 0.2) play(a, 'applause', 0.8, crowdBus)
+    if (!muted && ctx.state === 'running' && crowd.gain.value > 0.2)
+      play(a, 'applause', 0.8, crowdBus)
     claps = window.setTimeout(nextApplause, rand(12000, 25000))
   }
   claps = window.setTimeout(nextApplause, rand(4000, 8000))
@@ -186,7 +195,7 @@ export function startAmbience(sea: boolean) {
 
 /** The crowd's applause, now. */
 export function applaud() {
-  if (audio?.ctx.state === 'running') play(audio, 'applause', 1, audio.master)
+  if (isOn() && audio) play(audio, 'applause', 1, audio.master)
 }
 
 export function setMix(levels: { city: number; crowd: number }) {
@@ -202,6 +211,7 @@ function toggle() {
   const a = engine()
   muted = wasOn
   a.master.gain.setTargetAtTime(muted ? 0 : 0.8, a.ctx.currentTime, 0.05)
+  if (!muted) wanted()
   void a.ctx.resume()
   try {
     localStorage.setItem('muted', muted ? '1' : '0')

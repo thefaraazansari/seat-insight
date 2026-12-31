@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { type InstancedMesh, type Mesh, type MeshStandardMaterial, Object3D } from 'three'
 import { useStadium } from '../../store/useStadium'
-import { PROFILE_OF, ptOnStand, stadium, STANDS } from '../current'
+import { PROFILE, ptOnStand, stadium, STANDS } from '../current'
 import { live } from './Environment'
 
 /** Models built by scripts/blender/models.py. */
@@ -62,9 +62,8 @@ function place(d: number, t: number, y: number, sx: number, sy: number, sz: numb
 function layout() {
   const facade: Object3D['matrix'][] = []
   const ribs: Object3D['matrix'][] = []
-  STANDS.forEach((s, i) => {
-    if (s.style === 'pavilion') return // the brick pavilion keeps its own heritage front
-    const profile = PROFILE_OF(i)
+  STANDS.forEach((s) => {
+    const profile = PROFILE
     const outer = profile[profile.length - 1][0]
     const top = Math.max(...profile.map((p) => p[1]))
     const t0 = (s.t0 * Math.PI) / 180

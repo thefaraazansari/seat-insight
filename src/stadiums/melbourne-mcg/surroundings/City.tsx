@@ -1,7 +1,6 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  AdditiveBlending,
   BufferGeometry,
   Color,
   CylinderGeometry,
@@ -10,19 +9,30 @@ import {
   DoubleSide,
   ExtrudeGeometry,
   Float32BufferAttribute,
-  Group,
   MeshStandardMaterial,
-  PointsMaterial,
   Shape,
   ShapeGeometry,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { useStadium } from '../../../store/useStadium'
-import { outerRadiusAt } from '../data/layout'
-import { Birds, Fireworks, Gates, LampPosts } from '../../shared/Extras'
+import {
+  buildingMaterial,
+  hash1,
+  LAMP_SPACING,
+  lampGeometry,
+  night,
+  OW_W,
+  ribbon,
+  roadMaterial,
+  StreetLamps,
+  toShape,
+  useCityReady,
+} from '../../shared/city'
+import { outerRadiusAt } from '../../current'
+import { Birds, Fireworks, Gates } from '../../shared/Extras'
 import { surface } from '../../shared/surface'
 import { Trees } from '../../shared/ParkTrees'
-import { glowTexture, live } from '../../shared/Environment'
+import { live } from '../../shared/Environment'
 import { Traffic, type Piece } from '../../shared/Traffic'
 import { Railway } from './Railway'
 
@@ -54,17 +64,6 @@ const ROAD_W: Record<string, number> = {
   track: 4,
   rail: 5,
   tram: 3,
-}
-/** width of a single one-way carriageway (OSM draws dual carriageways as two one-way ways) */
-const OW_W: Record<string, number> = {
-  motorway: 12,
-  trunk: 11,
-  primary: 11,
-  secondary: 8.5,
-  tertiary: 7,
-  residential: 5,
-  unclassified: 5,
-  service: 3.5,
 }
 const ROAD_LIT: Record<string, number> = {
   motorway: 1,
@@ -117,16 +116,6 @@ const ORDER = [
 const edgeAt = (x: number, z: number) => outerRadiusAt(Math.atan2(z, x))
 /** Is this point within `m` metres of the stadium (so nothing can be built or drawn there)? */
 const nearStadium = (x: number, z: number, m: number) => Math.hypot(x, z) < edgeAt(x, z) + m
-const hash1 = (n: number) => {
-  const x = Math.sin(n * 12.9898) * 43758.5453
-  return x - Math.floor(x)
-}
-
-const toShape = (p: number[]) => {
-  const sh = new Shape()
-  for (let i = 0; i < p.length; i += 2) (i ? sh.lineTo : sh.moveTo).call(sh, p[i], -p[i + 1])
-  return sh
-}
 const flatGeo = (p: number[]) => {
   const g = new ShapeGeometry(toShape(p)).rotateX(-Math.PI / 2)
   g.deleteAttribute('uv')
@@ -144,57 +133,6 @@ function resample(p: number[], step: number) {
     for (let k = 1; k <= n; k++) out.push(p[i] + (dx * k) / n, p[i + 1] + (dz * k) / n)
   }
   return out
-}
-
-function ribbon(
-  p: number[],
-  w: number,
-  y: number,
-  c: Color,
-  lit: number,
-  ow: boolean,
-  pos: number[],
-  col: number[],
-  litA: number[],
-  sA: number[],
-  uA: number[],
-  wA: number[],
-  ys?: number[],
-) {
-  const pts: [number, number][] = []
-  for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]])
-  const left: [number, number][] = []
-  const right: [number, number][] = []
-  pts.forEach((q, i) => {
-    const a = pts[Math.max(0, i - 1)]
-    const b = pts[Math.min(pts.length - 1, i + 1)]
-    const dx = b[0] - a[0]
-    const dz = b[1] - a[1]
-    const l = Math.hypot(dx, dz) || 1
-    const nx = (-dz / l) * (w / 2)
-    const nz = (dx / l) * (w / 2)
-    left.push([q[0] + nx, q[1] + nz])
-    right.push([q[0] - nx, q[1] - nz])
-  })
-  const cum = [0]
-  for (let i = 1; i < pts.length; i++)
-    cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
-  const v = (q: [number, number], i: number, u: number) => {
-    pos.push(q[0], ys ? ys[i] : y, q[1])
-    col.push(c.r, c.g, c.b)
-    litA.push(lit)
-    sA.push(cum[i])
-    uA.push(u)
-    wA.push(ow ? -w : w)
-  }
-  for (let i = 0; i < pts.length - 1; i++) {
-    v(left[i], i, 0)
-    v(right[i], i, 1)
-    v(left[i + 1], i + 1, 0)
-    v(right[i], i, 1)
-    v(right[i + 1], i + 1, 1)
-    v(left[i + 1], i + 1, 0)
-  }
 }
 
 /** A big venue (arena, stadium, sports centre): dark glazed base, pale body, dark band, stepped domed roof. */
@@ -393,16 +331,7 @@ export function City() {
   useEffect(() => {
     void import('../data/osm.json').then((m) => setOsm(m.default as unknown as Osm))
   }, [])
-  // give the city a few frames to build and compile before the cover lifts, so everything shows up together
-  useEffect(() => {
-    if (!osm) return
-    let n = 0
-    let id = 0
-    const tick = () =>
-      ++n < 4 ? (id = requestAnimationFrame(tick)) : useStadium.getState().setReady()
-    id = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(id)
-  }, [osm])
+  useCityReady(osm)
 
   const geo = useMemo(() => {
     if (!osm) return null
@@ -783,40 +712,7 @@ export function City() {
     river.setAttribute('position', new Float32BufferAttribute(rp, 3))
     river.computeVertexNormals()
 
-    // street lamps along the larger roads, alternating sides
-    const lamps: number[] = []
-    const lampSpacing: Record<string, number> = {
-      motorway: 36,
-      trunk: 36,
-      primary: 32,
-      secondary: 34,
-      tertiary: 40,
-      residential: 52,
-    }
-    for (const r of pieces) {
-      const sp = lampSpacing[r.c]
-      if (!sp) continue
-      let acc = sp / 2
-      let side = 1
-      for (let i = 0; i < r.p.length - 2 && lamps.length < 9000; i += 2) {
-        const dx = r.p[i + 2] - r.p[i]
-        const dz = r.p[i + 3] - r.p[i + 1]
-        const len = Math.hypot(dx, dz)
-        if (!len) continue
-        for (; acc < len; acc += sp, side = -side) {
-          const f = acc / len
-          const off = (r.w / 2 + 1.2) * side
-          lamps.push(
-            r.p[i] + dx * f + (-dz / len) * off,
-            6.5,
-            r.p[i + 1] + dz * f + (dx / len) * off,
-          )
-        }
-        acc -= len
-      }
-    }
-    const lampGeo = new BufferGeometry()
-    lampGeo.setAttribute('position', new Float32BufferAttribute(lamps, 3))
+    const lampGeo = lampGeometry(pieces, (r) => LAMP_SPACING[r.c])
     // the longest railway pieces nearest the ground carry the trains
     // OSM splits the railway into many short ways; join them end to end (where they meet and carry straight on) so
     // a train runs along a whole line instead of stopping where one way ends and the next begins
@@ -932,97 +828,11 @@ export function City() {
   }, [osm])
 
   const mats = useMemo(() => {
-    const b = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
-    // Windows glow only on walls (never roofs/terraces); each building has its own share of lit windows.
-    b.onBeforeCompile = (sh) => {
-      sh.uniforms.uNight = { value: 0 }
-      b.userData.sh = sh
-      sh.vertexShader = sh.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nattribute float seed;\nvarying float vSeed;\nvarying vec3 vWP;\nvarying vec3 vWN;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvSeed = seed; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal);',
-        )
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nuniform float uNight; varying float vSeed; varying vec3 vWP; varying vec3 vWN;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          if (abs(vWN.y) < 0.3 && uNight > 0.0) {
-            float along = abs(vWN.x) > abs(vWN.z) ? vWP.z : vWP.x;
-            vec2 g = vec2(along / 3.4, vWP.y / 3.3);
-            vec2 id = floor(g); vec2 f = fract(g);
-            float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.22, f.y) * step(f.y, 0.78);
-            float lit = step(h21(id + vSeed * 91.0), vSeed * 0.5);
-            vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.8, 0.9, 1.0), step(0.82, h21(id * 1.7 + vSeed * 13.0)));
-            totalEmissiveRadiance += warm * win * lit * uNight * (0.6 + 0.8 * h21(id + 3.0));
-          }`,
-        )
-    }
-    // Roads glow warm under streetlights: whole carriageway lit, brighter in pools around each lamp.
-    const roadMat = new MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.85,
-      side: DoubleSide,
-      depthWrite: false,
+    const roadMat = roadMaterial('vec3(1.0, 0.62, 0.28)', 0.42, {
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
     })
-    roadMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uNight = { value: 0 }
-      roadMat.userData.sh = sh
-      sh.vertexShader = sh.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nattribute float rlit;\nattribute float rs;\nattribute float ru;\nattribute float rw;\nvarying float vLit;\nvarying float vS;\nvarying float vU;\nvarying float vW;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvLit = rlit; vS = rs; vU = ru; vW = rw;',
-        )
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nuniform float uNight; varying float vLit; varying float vS; varying float vU; varying float vW;',
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          {
-            // lane markings on the wider roads: edge lines, centre line (two-way) and dashed lane dividers
-            float w = abs(vW);
-            if (w >= 7.0) {
-              bool oneway = vW < 0.0;
-              float lat = (vU - 0.5) * w;
-              float fade = 1.0 - smoothstep(0.35, 1.2, fwidth(vU * w));
-              float edge = step(abs(abs(lat) - (w * 0.5 - 0.45)), 0.1);
-              float centre = oneway ? 0.0 : step(abs(lat), 0.1);
-              float lanes = max(1.0, floor((oneway ? w : w * 0.5) / 3.5 + 0.5));
-              float lw = (oneway ? w : w * 0.5) / lanes;
-              float off = oneway ? lat + w * 0.5 : abs(lat);
-              float kk = floor(off / lw + 0.5);
-              float dk = abs(off - kk * lw);
-              float dash = step(1.0, kk) * step(kk, lanes - 1.0) * step(dk, 0.08) * step(fract(vS / 9.0), 0.5);
-              float mark = clamp(edge + centre + dash, 0.0, 1.0) * fade;
-              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85), mark * 0.85);
-            }
-          }`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          float aa = 1.0 - smoothstep(1.5, 6.0, fwidth(vS));
-          float pool = 0.8 + 0.2 * aa * cos(vS * 6.2832 / 34.0);
-          totalEmissiveRadiance += vec3(1.0, 0.62, 0.28) * vLit * uNight * pool * 0.42;`,
-        )
-    }
     const flat = (color: string, o: number) =>
       new MeshStandardMaterial({
         color,
@@ -1031,10 +841,8 @@ export function City() {
         polygonOffsetFactor: o,
         polygonOffsetUnits: o,
       })
-    surface(roadMat, { scale: 14, tint: 0.5, rough: 0.35, bump: 0.12 })
-    surface(b, { scale: 11, tint: 0.28, rough: 0.3, bump: 0.18, facade: true })
     return {
-      b,
+      b: buildingMaterial(),
       r: roadMat,
       plaza: flat('#a39e92', -5),
       p: flat('#5f8f4f', -1),
@@ -1068,35 +876,15 @@ export function City() {
   }, [])
 
   useFrame(() => {
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
+    const n = night()
     const sh = mats.b.userData.sh
-    if (sh) sh.uniforms.uNight.value = night
+    if (sh) sh.uniforms.uNight.value = n
     const rsh = mats.r.userData.sh
-    if (rsh) rsh.uniforms.uNight.value = night
-    mats.water.emissiveIntensity = 0.45 * (1 - night * 0.8)
+    if (rsh) rsh.uniforms.uNight.value = n
+    mats.water.emissiveIntensity = 0.45 * (1 - n * 0.8)
     mats.water.color.copy(live.horizon).lerp(new Color('#2b6b94'), 0.8)
   })
 
-  const lampMats = useMemo(
-    () => ({
-      head: new PointsMaterial({
-        map: glowTexture,
-        color: '#ffb560',
-        size: 5,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-      }),
-    }),
-    [],
-  )
-  const lampRef = useRef<Group>(null)
-  useFrame(() => {
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
-    lampMats.head.opacity = night * 0.7
-    if (lampRef.current) lampRef.current.visible = night > 0.02
-  })
   const mode = useStadium((s) => s.mode)
   if (!geo) return null
   return (
@@ -1127,12 +915,9 @@ export function City() {
       {geo.lines.map((l, i) => (
         <primitive key={i} object={ovalLine(l)} />
       ))}
-      <Trees trees={geo.trees} />
+      <Trees trees={geo.trees} glow={0.4} />
       <mesh geometry={geo.buildings} material={mats.b} renderOrder={7} />
-      <group ref={lampRef}>
-        <points geometry={geo.lampGeo} material={lampMats.head} frustumCulled={false} />
-      </group>
-      <LampPosts lamps={geo.lampGeo} />
+      <StreetLamps lamps={geo.lampGeo} />
       <Gates />
       <Birds />
       <Fireworks />

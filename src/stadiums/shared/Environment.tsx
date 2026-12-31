@@ -1,3 +1,4 @@
+import { noRaycast } from './Models'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import {
@@ -413,7 +414,7 @@ function Floodlights() {
             rotation-x={beams[i].tilt}
             geometry={beams[i].geometry}
             material={beamMaterial}
-            raycast={() => null}
+            raycast={noRaycast}
             visible={!hide}
           />
           <spotLight

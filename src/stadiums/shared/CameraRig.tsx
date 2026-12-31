@@ -39,7 +39,7 @@ function moveShift(c: CC, to: number, animate: boolean) {
 }
 /** The room for the bottom card: only wide screens make it, and a seat view does not. */
 const cardShift = () => (window.innerWidth >= 768 ? SHIFT_PX[useStadium.getState().mode] : 0)
-/** The drone tour shows the city centred, so it takes the card's room away and hands it back as it lands. */
+/** The drone tour shows the pitch dead centre, so it takes the card's room away and hands it back as it lands. */
 const setTourShift = (c: CC, share: number) => moveShift(c, cardShift() * share, false)
 let ctrl: CC | null = null
 let introDone = false
@@ -90,7 +90,6 @@ export function CameraRig() {
   const tier = useStadium((s) => s.activeTier)
   const block = useStadium((s) => s.activeBlock)
   const first = useRef(true)
-  const touring = useStadium((s) => s.touring)
 
   useEffect(() => startAmbience(stadium.flag !== 'au'), [])
   const heard = useRef(Number.NaN)
@@ -112,6 +111,7 @@ export function CameraRig() {
   })
 
   // a tour that was cut short still has to hand the card's room back
+  const touring = useStadium((s) => s.touring)
   useEffect(() => {
     if (ref.current && !touring) moveShift(ref.current, cardShift(), true)
   }, [touring])

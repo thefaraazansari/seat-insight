@@ -19,10 +19,8 @@ export interface StadiumData {
   /** Folder under src/stadiums holding this stadium's data/ and scene code. */
   folder: string
   city: string
-  country: string
   /** Flag shown on the opening veil ('in' or 'au'). */
   flag: 'in' | 'au'
-  blurb: string
   /** Order of the stands in the card list, by name; any stand left out goes last. */
   listOrder: string[]
   tickets: { name: string; url: string; icon: string; zoom: number }[]
@@ -36,8 +34,6 @@ export interface StadiumData {
     radii?: number[]
     /** Compass bearing (0 = north, clockwise) of the pitch's long axis. */
     pitchBearing?: number
-    /** Distance from the field centre to the nearest real road every 5°: stands are kept a clear gap short of it. */
-    roadDist?: number[]
   }
   /** Floodlight masts as x, z (metres from the field centre) and height; omit to use the default ring of six towers. */
   towers?: { x: number; z: number; h: number; style?: 'white' }[]
@@ -52,21 +48,14 @@ export interface StadiumData {
     blocks: number
     booked: number
     roof?: boolean
-    pavilion?: boolean
     /** Seats in this stand; when every stand has it, the total is taken from here instead of from the geometry. */
     seats?: number
-    /** This stand's own tiers (rows and rise per row), when it differs from the stadium's `levels`. */
-    levels?: { rows: number; rise: number }[]
     /** How far the roof reaches over the seats from the back wall, in metres (default 22); the roof only exists when `roof` is true. */
     roofReach?: number
     /** Metres the roof sits lower than the usual roof line (negative = higher; default 0). */
     roofDrop?: number
-    /** 'pavilion': red-brick building with a pitched roof; 'tent': white fabric roof. */
-    style?: 'pavilion' | 'tent' | 'boards'
     /** false: no tall masts and cables behind the roof (default true). 'props': lattice A-frames leaning from the roof rim to the ground; 'lattice': a lattice ring truss along the inner roof edge with columns behind. */
     masts?: boolean | 'props' | 'lattice'
-    /** Smallest fraction of its depth the stand keeps at its two ends (a curved back, like a bowl); default 1 = straight. */
-    taper?: number
   }[]
 }
 
@@ -81,14 +70,9 @@ export interface Stand {
   booked: number
   blocks: number
   roof?: boolean
-  /** Level 1 is the players' pavilion building, not seating. */
-  pavilion?: boolean
-  levels?: { rows: number; rise: number }[]
   roofReach?: number
   roofDrop?: number
-  style?: 'pavilion' | 'tent' | 'boards'
   masts?: boolean | 'props' | 'lattice'
-  taper?: number
 }
 export interface RowInfo {
   tier: 0 | 1 | 2
@@ -141,8 +125,8 @@ export function createLayout(data: StadiumData) {
   const TIER_NAMES = data.levels.map((l) => l.name)
   /** Neutral moulded-plastic seat colours used in first-person view (no availability colours). */
   const SEAT_COLORS = data.levels.map((l) => l.seatColor)
-  const levelsOf = (s: Stand): number[] =>
-    s.pavilion ? [1, 2] : Array.from({ length: VARIANTS[s.id].levels.length }, (_, i) => i)
+  const LEVELS = data.levels.map((_, i) => i)
+  const levelsOf = (_: Stand): number[] => LEVELS
 
   const WALL = 0
   const TREAD = 1
@@ -150,9 +134,8 @@ export function createLayout(data: StadiumData) {
   const DECK = 3
   const HOARD = 4
   type Kind = 0 | 1 | 2 | 3 | 4
-  type Level = { rows: number; rise: number }
   /** Cross-section of a stand (distance from boundary, height, surface kind) and its rows and banner strips, from its tiers. */
-  function makeProfile(levels: Level[], wallUp = 0) {
+  function makeProfile(levels: StadiumData['levels']) {
     const PROFILE: [number, number, Kind][] = [
       [1.5, 0, HOARD],
       [1.5, 0.9, HOARD],
@@ -182,22 +165,12 @@ export function createLayout(data: StadiumData) {
       STRIPS.push({ d, y0: y - 3.2, y1: y })
       tier(t, rows, rise)
     }
-    if (wallUp) {
-      // a tall building behind the seats (the pavilion): the wall keeps rising above the top row
-      y += wallUp
-      PROFILE.push([d, y, WALL])
-    }
     PROFILE.push([d, y * 0.7, WALL], [d, y * 0.4, WALL], [d, 0, WALL]) // outer facade bands
     const OUTER = PROFILE[PROFILE.length - 1][0]
     const TOP = Math.max(...PROFILE.map((p) => p[1]))
-    return { PROFILE, STRIPS, ROWS, OUTER, TOP, levels }
+    return { PROFILE, STRIPS, ROWS, OUTER, TOP }
   }
-  const BASE = makeProfile(data.levels)
-  /** One profile per stand: stands without their own tiers share the stadium's. */
-  const VARIANTS = data.stands.map((st) =>
-    st.levels ? makeProfile(st.levels, st.style === 'pavilion' ? 9 : 0) : BASE,
-  )
-  const { PROFILE, STRIPS, ROWS, OUTER, TOP } = BASE
+  const { PROFILE, STRIPS, ROWS, OUTER, TOP } = makeProfile(data.levels)
 
   // Non-oval grounds give the boundary as a radius every 5°: smoothed and joined into a closed curve, and every stand
   // is then laid out at a distance d outwards along that curve's normal. Ovals keep the plain ellipse formula.
@@ -256,66 +229,10 @@ export function createLayout(data: StadiumData) {
     }
     return { x: r * Math.cos(t), z: r * Math.sin(t), nx, nz }
   }
-  // Depth of each non-oval stand along its arc, per degree: the stand shrinks where a real road comes close (keeping a
-  // clear gap between road and stand) and, with `taper`, curves in towards both ends like the back of a bowl.
-  const depthFactor: (Float32Array | null)[] = data.stands.map(() => null)
-  const standAtDeg = (deg: number): number => {
-    for (let i = 0; i < STANDS.length; i++) {
-      const st = STANDS[i]
-      for (const o of [0, -360, 360]) if (deg + o >= st.t0 && deg + o <= st.t1) return i
-    }
-    return -1
-  }
-  if (fieldR) {
-    const rd = data.field.roadDist
-    const lim = (t: number) => {
-      if (!rd) return 1e9
-      const x = ((((t / (2 * Math.PI)) % 1) + 1) % 1) * rd.length
-      const i = Math.floor(x) % rd.length
-      const u = x - Math.floor(x)
-      return rd[i] * (1 - u) + rd[(i + 1) % rd.length] * u - 13
-    }
-    STANDS.forEach((_, i) => {
-      const V = VARIANTS[i]
-      const raw = new Float32Array(360)
-      for (let g = 0; g < 360; g++) {
-        const t = (g * Math.PI) / 180
-        raw[g] = Math.min(1, Math.max(0.3, (lim(t) - fieldR(t) - 3) / (V.OUTER + 3)))
-      }
-      const sm = new Float32Array(360)
-      for (let g = 0; g < 360; g++) {
-        let sum = 0
-        for (let k = -6; k <= 6; k++) sum += raw[(g + k + 360) % 360]
-        sm[g] = sum / 13
-      }
-      depthFactor[i] = sm
-    })
-  }
-  const factorAt = (t: number): number => {
-    if (!fieldR) return 1
-    const deg = ((((t * 180) / Math.PI) % 360) + 360) % 360
-    const i = standAtDeg(deg)
-    if (i < 0) return 1
-    const st = STANDS[i]
-    const f = depthFactor[i]!
-    const g = deg * 1
-    const a = Math.floor(g) % 360
-    const u = g - Math.floor(g)
-    let k = f[a] * (1 - u) + f[(a + 1) % 360] * u
-    if (st.taper !== undefined && st.taper < 1) {
-      let d0 = deg - st.t0
-      if (d0 < -180) d0 += 360
-      if (d0 > 540) d0 -= 360
-      const uu = Math.min(1, Math.max(0, d0 / (st.t1 - st.t0)))
-      k = Math.min(k, st.taper + (1 - st.taper) * Math.sin(Math.PI * uu) ** 0.6)
-    }
-    return k
-  }
   const ptOnStand = (d: number, t: number): [number, number] => {
     if (!fieldR) return [(A + d) * Math.cos(t), (B + d) * Math.sin(t)]
     const e = edge(t)
-    const dd = d > 0 ? d * factorAt(t) : d
-    return [e.x + e.nx * dd, e.z + e.nz * dd]
+    return [e.x + e.nx * d, e.z + e.nz * d]
   }
   /** Outward unit direction at a stand point (ovals: away from the centre, as before). */
   const outDir = (t: number, x: number, z: number): [number, number] => {
@@ -386,7 +303,7 @@ export function createLayout(data: StadiumData) {
 
   /** Flat label surface over a floor-separating strip: u runs left to right as seen from the pitch, v bottom to top. */
   function buildStrip(s: Stand, k: number): BufferGeometry {
-    const { d, y0, y1 } = VARIANTS[s.id].STRIPS[k]
+    const { d, y0, y1 } = STRIPS[k]
     const N = 40
     const t0 = rad(s.t0)
     const t1 = rad(s.t1)
@@ -413,44 +330,33 @@ export function createLayout(data: StadiumData) {
   }
 
   function buildTerrace(s: Stand): BufferGeometry {
-    const V = VARIANTS[s.id]
     const N = s.blocks * SEG + 1
     const t0 = rad(s.t0)
     const t1 = rad(s.t1)
     const pos: number[] = []
     const col: number[] = []
-    const brick = s.style === 'pavilion'
-    const boards = s.style === 'boards'
     const kinds = [
-      new Color(brick ? '#b5503f' : '#8a8f98'),
+      new Color('#8a8f98'),
       new Color('#b9bcc2'),
       new Color(s.color).lerp(new Color('#9aa0aa'), 0.55),
       new Color('#8d9199'),
       new Color('#1d4fa3'),
     ]
-    const ads = (boards ? ['#e0402f', '#f08a2b'] : ['#2b3140', '#343b4b']).map((c) => new Color(c)) // dark boundary wall, or the red and orange hoardings
-    const boardCols = ['#e0402f', '#f08a2b', '#f6f1e6', '#f08a2b'].map((c) => new Color(c))
-    const pavGlass = new Color('#86b9de')
-    const pavDeck = new Color('#eceff4')
+    const ads = ['#2b3140', '#343b4b'].map((c) => new Color(c)) // dark boundary wall
     const stair = new Color('#e6e1d3')
-    const windowCream = new Color('#efe6cf')
     // outer facade: pale concrete fins on top, glazed concourse band, darker base with openings
-    const facade = (
-      brick
-        ? ['#b5503f', '#a24536', '#e9e2d2', '#d6cdb9', '#7d3a2f', '#8e4234']
-        : ['#cfcabd', '#b3aea1', '#2c3e54', '#bdb8ab', '#23252a', '#9b958a']
-    ).map((c) => new Color(c))
+    const facade = ['#cfcabd', '#b3aea1', '#2c3e54', '#bdb8ab', '#23252a', '#9b958a'].map(
+      (c) => new Color(c),
+    )
     const push = (d: number, y: number, t: number, c: Color) => {
       const [x, z] = ptOnStand(d, t)
       pos.push(x, y, z)
       col.push(c.r, c.g, c.b)
     }
-    for (let i = 0; i < V.PROFILE.length - 1; i++) {
-      const [d0, y0] = V.PROFILE[i]
-      const [d1, y1, k] = V.PROFILE[i + 1]
-      // the players' pavilion occupies Level 1: same staircase, finished as glazed risers and pale decks, so every edge lines up
-      const pav = !!s.pavilion && i + 1 >= 3 && i + 1 <= 2 + 2 * V.levels[0].rows
-      const band = i - (V.PROFILE.length - 4) // 0 top, 1 middle, 2 base of the outer facade (negative = not facade)
+    for (let i = 0; i < PROFILE.length - 1; i++) {
+      const [d0, y0] = PROFILE[i]
+      const [d1, y1, k] = PROFILE[i + 1]
+      const band = i - (PROFILE.length - 4) // 0 top, 1 middle, 2 base of the outer facade (negative = not facade)
       for (let j = 0; j < N; j++) {
         const ta = t0 + ((t1 - t0) * j) / N
         const tb = t0 + ((t1 - t0) * (j + 1)) / N
@@ -465,17 +371,7 @@ export function createLayout(data: StadiumData) {
                   ? facade[j % 3 === 0 ? 4 : 5]
                   : k === HOARD
                     ? ads[Math.floor(j / 2) % ads.length]
-                    : boards && k === WALL
-                      ? boardCols[Math.floor(j / 3) % boardCols.length]
-                      : brick && k === WALL
-                        ? j % 3 === 1
-                          ? windowCream
-                          : kinds[0]
-                        : pav
-                          ? k === TREAD
-                            ? pavDeck
-                            : pavGlass
-                          : kinds[k]
+                    : kinds[k]
         push(d0, y0, ta, c)
         push(d1, y1, ta, c)
         push(d1, y1, tb, c)
@@ -485,12 +381,11 @@ export function createLayout(data: StadiumData) {
       }
     }
     const tris = ShapeUtils.triangulateShape(
-      V.PROFILE.map((p) => new Vector2(p[0], p[1])),
+      PROFILE.map((p) => new Vector2(p[0], p[1])),
       [],
     )
     for (const t of [t0, t1])
-      for (const tri of tris)
-        for (const k of tri) push(V.PROFILE[k][0], V.PROFILE[k][1], t, kinds[0])
+      for (const tri of tris) for (const k of tri) push(PROFILE[k][0], PROFILE[k][1], t, kinds[0])
     const g = new BufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute(pos, 3))
     g.setAttribute('color', new Float32BufferAttribute(col, 3))
@@ -498,83 +393,23 @@ export function createLayout(data: StadiumData) {
     return g
   }
 
-  /**
-   * Players' pavilion building that replaces Level 1 on the MCA Pavilion stand. Its roof steps up with the same
-   * staircase as the rest of the bowl (so its ends match the neighbouring stands) instead of being a square block.
-   */
-  function buildPavilion(s: Stand): BufferGeometry {
-    const rows = VARIANTS[s.id].ROWS.filter((r) => r.tier === 0)
-    const top0 = rows[0].y + 1.55 // flat parapet over the front rooms, then the roof climbs row by row
-    const prof: [number, number][] = [
-      [1.5, 0.9],
-      [1.5, top0],
-    ]
-    const cols: Color[] = [new Color('#7fb3dc')] // glazed front
-    const tread = new Color('#e9ecf1')
-    const riser = new Color('#c4cad6')
-    const push = (d: number, y: number, c: Color) => {
-      const last = prof[prof.length - 1]
-      if (Math.abs(last[0] - d) < 1e-6 && Math.abs(last[1] - y) < 1e-6) return
-      prof.push([d, y])
-      cols.push(c)
-    }
-    for (const r of rows) {
-      const y = Math.max(r.y + 0.35, top0)
-      push(r.d, y, riser)
-      push(r.d + DEPTH, y, tread)
-    }
-    const end = rows[rows.length - 1]
-    push(end.d + DEPTH, 0.9, new Color('#aab2c0')) // back wall down to the floor
-    cols.push(new Color('#aab2c0')) // bottom edge (skipped)
-    return sweep(prof, cols, rad(s.t0), rad(s.t1), 24, prof.length - 1)
-  }
-
   const OUT_STAND = 22
   /** Cantilever roof over the back of a stand (22 m by default). */
   function buildRoof(s: Stand): BufferGeometry {
-    const { OUTER } = VARIANTS[s.id]
-    const TOP = VARIANTS[s.id].TOP - (s.roofDrop ?? 0) // roof height, lowered where the stand says so
+    const top = TOP - (s.roofDrop ?? 0) // roof height, lowered where the stand says so
     const reach = s.roofReach ?? OUT_STAND
     const df = OUTER - reach
     const db = OUTER + 3
-    if (s.style === 'pavilion') {
-      // pitched slate roof with a ridge and red hips, like the Victorian pavilion
-      const mid = (df + db) / 2
-      const prof: [number, number][] = [
-        [df, TOP + 0.3],
-        [mid, TOP + 6.5],
-        [db, TOP + 0.3],
-        [db, TOP - 0.4],
-        [df, TOP - 0.4],
-      ]
-      return sweep(
-        prof,
-        [
-          new Color('#4a505c'),
-          new Color('#434955'),
-          new Color('#8a3b2f'),
-          new Color('#5b6270'),
-          new Color('#2f333b'),
-        ],
-        rad(s.t0),
-        rad(s.t1),
-        24,
-        -1,
-      )
-    }
-    const tent = s.style === 'tent'
     // gently arched canopy: the same curve as roof_y() in scripts/blender/models.py
     const K = 8
     const under = Array.from({ length: K + 1 }, (_, q): [number, number] => {
       const u = q / K
-      return [df + (db - df) * u, TOP + 0.5 + 7 * u + 1.8 * Math.sin(Math.PI * u)]
+      return [df + (db - df) * u, top + 0.5 + 7 * u + 1.8 * Math.sin(Math.PI * u)]
     })
     const over = [...under].reverse().map(([d, y]): [number, number] => [d, y + 0.6])
-    const [low, back, high, front] = (
-      tent
-        ? ['#f1efe7', '#dedbd1', '#ffffff', '#9aa0a8']
-        : ['#cdd2db', '#8a929e', '#f4f6f9', '#3f4650']
-    ).map((c) => new Color(c))
+    const [low, back, high, front] = ['#cdd2db', '#8a929e', '#f4f6f9', '#3f4650'].map(
+      (c) => new Color(c),
+    )
     const each = (c: Color) => new Array<Color>(K).fill(c)
     return sweep(
       [...under, ...over],
@@ -589,14 +424,13 @@ export function createLayout(data: StadiumData) {
 
   /** Thin lighting strip along the roof's leading edge (glows at night). */
   function buildRim(s: Stand): BufferGeometry {
-    const { OUTER } = VARIANTS[s.id]
-    const TOP = VARIANTS[s.id].TOP - (s.roofDrop ?? 0) // roof height, lowered where the stand says so
+    const top = TOP - (s.roofDrop ?? 0) // roof height, lowered where the stand says so
     const df = OUTER - (s.roofReach ?? OUT_STAND)
     const prof: [number, number][] = [
-      [df - 0.5, TOP - 0.1],
-      [df + 0.2, TOP - 0.1],
-      [df + 0.2, TOP + 0.4],
-      [df - 0.5, TOP + 0.4],
+      [df - 0.5, top - 0.1],
+      [df + 0.2, top - 0.1],
+      [df + 0.2, top + 0.4],
+      [df - 0.5, top + 0.4],
     ]
     const c = new Color('#fff4d6')
     return sweep(prof, [c, c, c, c], rad(s.t0), rad(s.t1), 24)
@@ -619,8 +453,7 @@ export function createLayout(data: StadiumData) {
 
   /** Masts behind the stand with stay cables to the roof's leading edge. */
   function buildMasts(s: Stand): BufferGeometry {
-    const { OUTER } = VARIANTS[s.id]
-    const TOP = VARIANTS[s.id].TOP - (s.roofDrop ?? 0) // roof height, lowered where the stand says so
+    const roofY = TOP - (s.roofDrop ?? 0) // roof height, lowered where the stand says so
     const reach = s.roofReach ?? OUT_STAND
     const t0 = rad(s.t0)
     const dt = (rad(s.t1) - t0) / (s.blocks * SEG + 1)
@@ -656,12 +489,14 @@ export function createLayout(data: StadiumData) {
         for (let k = 0; k <= bays; k++) {
           const t = t0 + ((t1 - t0) * k) / bays
           const w = 2 / Math.max(60, Math.hypot(...ptOnStand(db, t)))
-          const rim = [P(db + 0.7, TOP + 8.4, t - w), P(db + 0.7, TOP + 8.4, t + w)]
+          const rim = [P(db + 0.7, roofY + 8.4, t - w), P(db + 0.7, roofY + 8.4, t + w)]
           const ground = [P(db + 11, 0, t - w * 1.5), P(db + 11, 0, t + w * 1.5)]
-          const apex = [P(df + 8, TOP + 21, t - w * 0.3), P(df + 8, TOP + 21, t + w * 0.3)]
+          const apex = [P(df + 8, roofY + 21, t - w * 0.3), P(df + 8, roofY + 21, t + w * 0.3)]
           lattice(ground, rim, 8, 0.4, 0.14)
           lattice(rim, apex, 5, 0.3, 0.12)
-          parts.push(strut(apex[0].clone().lerp(apex[1], 0.5), P(df - 1, TOP + 2.4, t), 0.1, truss))
+          parts.push(
+            strut(apex[0].clone().lerp(apex[1], 0.5), P(df - 1, roofY + 2.4, t), 0.1, truss),
+          )
         }
       } else {
         // lattice ring truss lying along the inner roof edge, with columns down the back of the stand
@@ -669,16 +504,16 @@ export function createLayout(data: StadiumData) {
         for (let k = 0; k < bays; k++) {
           const ta = t0 + ((t1 - t0) * k) / bays
           const tb = t0 + ((t1 - t0) * (k + 1)) / bays
-          const lo = (t: number) => P(df + 1, TOP + 3.2, t)
-          const hi = (t: number) => P(df + 1, TOP + 8.2, t)
+          const lo = (t: number) => P(df + 1, roofY + 3.2, t)
+          const hi = (t: number) => P(df + 1, roofY + 8.2, t)
           parts.push(strut(lo(ta), lo(tb), 0.2, truss), strut(hi(ta), hi(tb), 0.2, truss))
           parts.push(
             k % 2 ? strut(lo(ta), hi(tb), 0.09, truss) : strut(hi(ta), lo(tb), 0.09, truss),
           )
           parts.push(strut(lo(ta), hi(ta), 0.09, truss))
-          parts.push(strut(lo(ta), P(df + 1, TOP + 1.4, ta), 0.09, truss)) // post down to the roof
+          parts.push(strut(lo(ta), P(df + 1, roofY + 1.4, ta), 0.09, truss)) // post down to the roof
           if (k % 2 === 0)
-            parts.push(strut(P(db + 0.7, TOP + 8.4, ta), P(db + 6, 0, ta), 0.35, steel)) // column from outside
+            parts.push(strut(P(db + 0.7, roofY + 8.4, ta), P(db + 6, 0, ta), 0.35, steel)) // column from outside
         }
       }
       return mergeGeometries(parts)
@@ -687,9 +522,9 @@ export function createLayout(data: StadiumData) {
       const t = t0 + dt * (SEG * b + 0.5)
       const [mx, mz] = ptOnStand(OUTER + 1.2, t)
       const [fx, fz] = ptOnStand(OUTER - reach, t)
-      const top = new Vector3(mx, TOP + 15, mz)
-      parts.push(strut(new Vector3(mx, 0, mz), top, 0.45, steel))
-      parts.push(strut(top, new Vector3(fx, TOP + 0.8, fz), 0.07, steel))
+      const tip = new Vector3(mx, roofY + 15, mz)
+      parts.push(strut(new Vector3(mx, 0, mz), tip, 0.45, steel))
+      parts.push(strut(tip, new Vector3(fx, roofY + 0.8, fz), 0.07, steel))
     }
     return mergeGeometries(parts)
   }
@@ -732,7 +567,7 @@ export function createLayout(data: StadiumData) {
   function rawPlan(s: Stand) {
     const t0 = rad(s.t0)
     const dt = (rad(s.t1) - t0) / (s.blocks * SEG + 1)
-    const rows = VARIANTS[s.id].ROWS.filter((r) => !(s.pavilion && r.tier === 0))
+    const rows = ROWS
     const plan = rows.map((r) =>
       Array.from({ length: s.blocks }, (_, b) =>
         Math.floor(
@@ -841,13 +676,12 @@ export function createLayout(data: StadiumData) {
   function standView(i: number, tier: number | null = null) {
     const s = STANDS[i]
     const t = rad((s.t0 + s.t1) / 2)
-    const R = VARIANTS[i].ROWS
-    const rows = tier === null ? R : R.filter((r) => r.tier === tier)
+    const rows = tier === null ? ROWS : ROWS.filter((r) => r.tier === tier)
     const mid = rows[Math.floor(rows.length / 2)]
     const [cx, cz] = ptOnStand(mid.d, t)
     const [ox, oz] = outDir(t, cx, cz)
     // deeper stands (the MCG's three tall levels) are viewed from further back than Wankhede's
-    const k = tier === null ? Math.max(1, VARIANTS[i].OUTER / 34) : 1
+    const k = tier === null ? Math.max(1, OUTER / 34) : 1
     const dist = (tier === null ? 72 : 64) * k
     const lift = (tier === null ? 34 : 30) * k
     return {
@@ -856,7 +690,7 @@ export function createLayout(data: StadiumData) {
     }
   }
 
-  const riseOf = (i: number, tier: number) => VARIANTS[i].levels[tier].rise
+  const riseOf = (tier: number) => data.levels[tier].rise
   /**
    * Translucent shell over one whole block (all its rows and aisle) on one floor, following the stairs and sitting just
    * above the seat tops. Used to pick and highlight a block as a unit.
@@ -885,8 +719,8 @@ export function createLayout(data: StadiumData) {
         P(d0, y0, b)
       }
     }
-    for (const r of VARIANTS[s.id].ROWS.filter((q) => q.tier === tier)) {
-      quad(r.d, r.y - riseOf(s.id, tier) + LIFT, r.d, r.y + LIFT)
+    for (const r of ROWS.filter((q) => q.tier === tier)) {
+      quad(r.d, r.y - riseOf(tier) + LIFT, r.d, r.y + LIFT)
       quad(r.d, r.y + LIFT, r.d + DEPTH, r.y + LIFT)
     }
     const g = new BufferGeometry()
@@ -900,7 +734,7 @@ export function createLayout(data: StadiumData) {
     const N = s.blocks * SEG + 1
     const t0 = rad(s.t0)
     const t = t0 + ((rad(s.t1) - t0) / N) * (SEG * block + (SEG + 1) / 2)
-    const rows = VARIANTS[i].ROWS.filter((r) => r.tier === tier)
+    const rows = ROWS.filter((r) => r.tier === tier)
     const mid = rows[Math.floor(rows.length / 2)]
     const [cx, cz] = ptOnStand(mid.d, t)
     const [ox, oz] = outDir(t, cx, cz)
@@ -918,20 +752,20 @@ export function createLayout(data: StadiumData) {
     const s = STANDS[i]
     const t0 = rad(s.t0)
     const t = t0 + ((rad(s.t1) - t0) / (s.blocks * SEG + 1)) * (SEG * block + (SEG + 1) / 2)
-    const rows = VARIANTS[i].ROWS.filter((r) => r.tier === tier)
+    const rows = ROWS.filter((r) => r.tier === tier)
     const first = rows[0]
     const last = rows[rows.length - 1]
     // centre of the whole block: halfway across the rows, just above the seat tops
     const [x, z] = ptOnStand((first.d + last.d + DEPTH) / 2, t)
     const p: [number, number, number] = [
       x,
-      (first.y + last.y) / 2 - riseOf(i, tier) / 2 + 0.95 + 0.04,
+      (first.y + last.y) / 2 - riseOf(tier) / 2 + 0.95 + 0.04,
       z,
     ]
     const [c, sn] = basisAt(t)
-    const len = Math.hypot(DEPTH, riseOf(i, tier))
+    const len = Math.hypot(DEPTH, riseOf(tier))
     const a = DEPTH / len
-    const b = riseOf(i, tier) / len
+    const b = riseOf(tier) / len
     const tx: [number, number, number] = [-sn, 0, c]
     const sl: [number, number, number] = [c * a, b, sn * a]
     const n: [number, number, number] = [-c * b, a, -sn * b]
@@ -952,7 +786,7 @@ export function createLayout(data: StadiumData) {
       return (x - mx) * right[0] + (z - mz) * right[1]
     }
     const leftIsStart = side(ta) < side(tb)
-    const rows = VARIANTS[i].ROWS.filter((r) => r.tier === tier)
+    const rows = ROWS.filter((r) => r.tier === tier)
     const low = rows[0]
     const [x, z] = ptOnStand(low.d - 1.5, leftIsStart ? ta - 0.03 : tb + 0.03)
     return [x, low.y + 0.6, z]
@@ -978,7 +812,6 @@ export function createLayout(data: StadiumData) {
     TOP,
     buildStrip,
     buildTerrace,
-    buildPavilion,
     buildRoof,
     buildRim,
     buildMasts,
@@ -995,11 +828,6 @@ export function createLayout(data: StadiumData) {
     PITCH_BEARING: data.field.pitchBearing ?? 0,
     FIELD_RADII: data.field.radii,
     ptOnStand,
-    /** Per-stand profile access: rows, banner strips and outer depth differ between stands of a non-uniform ground. */
-    STRIPS_OF: (i: number) => VARIANTS[i].STRIPS,
-    OUTER_OF: (i: number) => VARIANTS[i].OUTER,
-    PROFILE_OF: (i: number) => VARIANTS[i].PROFILE,
-    TOP_OF: (i: number) => VARIANTS[i].TOP,
     /**
      * How far from the field centre the built-up edge reaches at angle t: the boundary plus the depth of whichever
      * stand covers that angle, or a short margin where there is a gap between stands.
@@ -1008,11 +836,11 @@ export function createLayout(data: StadiumData) {
       if (!fieldR) return Math.max(A, B) + OUTER
       const deg = ((((t * 180) / Math.PI) % 360) + 360) % 360
       let reach = 14
-      data.stands.forEach((st, i) => {
+      data.stands.forEach((st) => {
         const inside = [0, -360, 360].some(
           (o) => deg + o >= st.fromDeg - 2 && deg + o <= st.toDeg + 2,
         )
-        if (inside) reach = Math.max(reach, (VARIANTS[i].OUTER + 3) * factorAt(t) + 1)
+        if (inside) reach = Math.max(reach, OUTER + 4)
       })
       return fieldR(t) + reach
     },

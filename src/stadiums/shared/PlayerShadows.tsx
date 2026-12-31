@@ -1,3 +1,4 @@
+import { noRaycast } from './Models'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import {
@@ -25,7 +26,11 @@ function silhouette(blur: number) {
   c.width = 64
   c.height = 128
   const g = c.getContext('2d')!
-  g.filter = `blur(${blur}px)`
+  // Safari ignores canvas `filter`: draw the figure off the canvas and keep only its blurred shadow
+  g.shadowColor = '#000'
+  g.shadowBlur = blur * 2 // twice the radius that filter's blur() takes
+  g.shadowOffsetX = c.width * 2
+  g.translate(-c.width * 2, 0)
   g.beginPath()
   g.arc(32, 18, 10, 0, 7) // head
   g.roundRect(17, 29, 30, 48, 11) // body and arms
@@ -102,7 +107,7 @@ export function PlayerShadows() {
         ref={sun}
         args={[plane, undefined, MAX_PEOPLE]}
         frustumCulled={false}
-        raycast={() => null}
+        raycast={noRaycast}
       >
         {material(SHARP)}
       </instancedMesh>
@@ -110,7 +115,7 @@ export function PlayerShadows() {
         ref={flood}
         args={[plane, undefined, MAX_PEOPLE * towers.length]}
         frustumCulled={false}
-        raycast={() => null}
+        raycast={noRaycast}
       >
         {material(SOFT)}
       </instancedMesh>

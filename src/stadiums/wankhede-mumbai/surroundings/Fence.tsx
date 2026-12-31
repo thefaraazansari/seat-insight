@@ -1,3 +1,4 @@
+import { noRaycast } from '../../shared/Models'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
@@ -14,7 +15,7 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from 'three'
-import { A, B } from '../data/layout'
+import { A, B } from '../../current'
 import { live } from '../../shared/Environment'
 import { ROPE } from './Ground'
 
@@ -94,7 +95,7 @@ function Cushions() {
     }
     m.instanceMatrix.needsUpdate = true
   })
-  return <instancedMesh ref={ref} args={[geo, mat, N]} frustumCulled={false} raycast={() => {}} />
+  return <instancedMesh ref={ref} args={[geo, mat, N]} frustumCulled={false} raycast={noRaycast} />
 }
 
 export function Fence() {
@@ -209,13 +210,13 @@ export function Fence() {
   return (
     <group>
       <Cushions />
-      <mesh geometry={net} material={mats.net} renderOrder={4} raycast={() => {}} />
-      <mesh geometry={rail} material={mats.rail} raycast={() => {}} />
+      <mesh geometry={net} material={mats.net} renderOrder={4} raycast={noRaycast} />
+      <mesh geometry={rail} material={mats.rail} raycast={noRaycast} />
       <instancedMesh
         ref={postMesh}
         args={[postGeo, mats.post, posts.length / 2]}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
     </group>
   )

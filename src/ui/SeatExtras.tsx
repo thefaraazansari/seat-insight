@@ -10,7 +10,9 @@ async function share(text: string) {
   const data = { title: 'SightScreen', text, url: location.href }
   // the phone's share sheet where there is one, otherwise the clipboard
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    await navigator.share(data)
+    await navigator.share(data).catch((e) => {
+      if (e.name !== 'AbortError') throw e // closing the share sheet is not a failure
+    })
     return ''
   }
   await navigator.clipboard.writeText(data.url)

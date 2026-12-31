@@ -3,37 +3,75 @@ import type CC from 'camera-controls'
 import { type RefObject, useEffect, useRef } from 'react'
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { useStadium } from '../../store/useStadium'
+import { stadium } from '../current'
 import { clockUniform, tourShot } from './surface'
+import { CRUISE, ease, pacing, RISE } from './tourTiming'
 
-const DURATION = 28 // seconds
-// how far along the way the drone meets the firework: low over the streets, looking ahead
-const MEET = 0.33
-// when to fire it (share of DURATION), so it has opened a second before the drone arrives;
-// the first term undoes the take-off easing below
-const FIRE = 0.5 - Math.sin(Math.asin(1 - 2 * MEET) / 3) - 1 / DURATION
+const DURATION = stadium.flag === 'au' ? 42 : 35 // seconds
+// how far along the way the drone meets the firework: over the roof at the MCG, on the last climb at Wankhede,
+// as on the low runs the burst would be on the ground
+const MEET = stadium.flag === 'au' ? 0.62 : 0.88
+// when to fire it (share of DURATION), so it has opened a second before the drone arrives; MEET is in the
+// cruising part, so the first two terms undo the easing
+const FIRE = MEET / CRUISE + RISE / 2 - 1 / DURATION
 
 /**
- * The drone's way round the city between leaving and coming back to where you were:
- * [degrees round from the start, metres out from the pitch, height, then the same three for the point it looks at].
+ * MCG: drop down, run along the road, glide over the park trees, pass just above the roof, come back low past
+ * the buildings and the rail yards, then climb to the start. [drone x, height, z, then the point it looks at]; the pitch is at 0, 0, 0.
  */
-const ROUTE = [
-  [40, 520, 300, 0, 0, 0], // lift away, turning
-  [90, 620, 85, 150, 260, 0], // swoop down over the streets
-  [120, 380, 125, 225, 0, 0], // skim in, turning towards the ground
-  [165, 250, 160, 305, 10, 0], // start climbing while the whole ground is still in the picture
-  [230, 310, 320, 310, 25, 125], // rise past the roof
-  [275, 420, 395, 330, 220, 25], // climb high and twist away
-  [285, 655, 245, 20, 150, 10], // the whole city
+const MCG_ROUTE = [
+  [55, 130, 305, 55, 0, 60], // drop down and to the right, moving forward
+  [105, 40, 250, 108, 5, 110], // the road, close up
+  [180, 34, 202, 200, 8, 55], // one wide curve to the right, into the park
+  [222, 30, 120, 236, 10, -35], // over the trees, looking far ahead so the view hardly turns
+  [232, 30, 30, 232, 10, -120],
+  [222, 30, -60, 196, 10, -205],
+  [190, 50, -138, 90, 15, -205], // out of the trees and up
+  [100, 105, -165, 10, 20, -60], // a short pass just above the roof
+  [-40, 118, -175, -20, 20, 0],
+  [-150, 95, -140, -130, 20, -40],
+  [-222, 54, -104, -150, 15, 10], // low past the buildings
+  [-233, 34, 33, -170, 8, 140], // and beside the rail yards
+  [-185, 34, 145, -70, 10, 190],
+  [-122, 110, 274, 0, 0, 20], // climb back
 ] as const
 
-const at = (from: number, deg: number, r: number, y: number) => {
-  const a = from + (deg * Math.PI) / 180
-  return new Vector3(Math.sin(a) * r, y, Math.cos(a) * r)
-}
+/**
+ * Wankhede: drop down, follow the railway, circle close round the stadium, run along Marine Drive and climb back,
+ * in fixed places because the railway and the coast are fixed. [drone x, height, z, then the point it looks at];
+ * the pitch is at 0, 0, 0, the tracks run past on the +x side and the sea is at x below -200.
+ */
+const CITY_ROUTE = [
+  [15, 115, 250, 10, 0, 0], // drop down, moving forward, still facing the ground
+  [88, 52, 228, 60, 10, -10],
+  [140, 36, 165, 90, 14, -30], // the railway and road
+  [146, 36, 75, 80, 20, -50], // on towards the stadium
+  [142, 56, -15, 40, 22, -45],
+  [112, 72, -95, 0, 20, -20], // close round the stadium
+  [35, 80, -142, -25, 18, 0],
+  [-60, 82, -132, -55, 16, 25],
+  [-145, 72, -80, -100, 12, 45], // peel off towards Marine Drive
+  [-210, 50, 10, -150, 8, 120],
+  [-232, 36, 120, -175, 8, 190], // low along the coast, just off the shore
+  [-240, 44, 230, -140, 10, 180],
+  [-225, 100, 320, -60, 12, 80], // turn to face the stadium and climb
+  [-130, 190, 340, -10, 5, 10],
+] as const
 
-/** How much of the room for the bottom card the picture keeps: all of it at both ends, none in between. */
+// [from, to, extra time per metre] between waypoints (counting the start as 0): at the MCG a quick drop, then
+// quickly over the trees, easing into the turn after them
+const PACE =
+  stadium.flag === 'au'
+    ? [
+        [0, 2, -0.4],
+        [3, 6, -0.5],
+        [6, 8, 0.4],
+      ]
+    : []
+
+/** How much of the starting framing (the lift that clears the bottom card) is kept: all at both ends, none between. */
 const cardRoom = (e: number) => {
-  const k = e < 0.1 ? 1 - e / 0.1 : e > 0.8 ? (e - 0.8) / 0.2 : 0
+  const k = e < 0.18 ? 1 - e / 0.18 : e > 0.82 ? (e - 0.82) / 0.18 : 0
   return k * k * (3 - 2 * k)
 }
 
@@ -48,22 +86,32 @@ export function CityTour({
 }) {
   const touring = useStadium((s) => s.touring)
   const camera = useThree((s) => s.camera)
-  const flight = useRef<{ eye: CatmullRomCurve3; look: CatmullRomCurve3; t: number } | null>(null)
+  const flight = useRef<{
+    eye: CatmullRomCurve3
+    look: CatmullRomCurve3
+    pace: (t: number) => number
+    t: number
+  } | null>(null)
 
   useEffect(() => {
     const c = controls.current
     if (!touring || !c) return
     const eye = c.getPosition(new Vector3())
     const look = c.getTarget(new Vector3())
-    const from = Math.atan2(eye.x - look.x, eye.z - look.z)
+    const way = (stadium.flag === 'au' ? MCG_ROUTE : CITY_ROUTE).map(
+      (k) => [new Vector3(k[0], k[1], k[2]), new Vector3(k[3], k[4], k[5])] as const,
+    )
+    // open curves that start and end at the starting view: the first move heads straight for the first point,
+    // with no pull from the way the flight ends
+    const path = new CatmullRomCurve3([eye, ...way.map((k) => k[0]), eye])
+    const pace = pacing(path, PACE)
     flight.current = {
-      // closed loops, so the last stretch leads back to the starting view
-      eye: new CatmullRomCurve3([eye, ...ROUTE.map((k) => at(from, k[0], k[1], k[2]))], true),
-      look: new CatmullRomCurve3([look, ...ROUTE.map((k) => at(from, k[3], k[4], k[5]))], true),
+      eye: path,
+      look: new CatmullRomCurve3([look, ...way.map((k) => k[1]), look]),
+      pace,
       t: 0,
     }
-    const meet = flight.current.eye
-    const spot = meet.getPoint(meet.getUtoTmapping(MEET, 0))
+    const spot = path.getPoint(path.getUtoTmapping(pace(MEET), 0))
     tourShot.value.set(spot.x, spot.y, spot.z, -1)
     c.enabled = false
     // a scroll or pinch over the hidden controls must not scroll or zoom the page
@@ -89,12 +137,12 @@ export function CityTour({
     // capped, so a stalled frame does not skip part of the flight
     f.t = Math.min(1, f.t + Math.min(dt, 0.1) / DURATION)
     if (f.t >= FIRE && tourShot.value.w < 0) tourShot.value.w = clockUniform.value
-    const e = f.t * f.t * (3 - 2 * f.t) // gentle take-off and landing
-    const u = f.eye.getUtoTmapping(e, 0) // constant speed along the path
-    camera.position.copy(f.eye.getPoint(u % 1))
-    camera.lookAt(f.look.getPoint(u % 1))
+    const e = ease(f.t)
+    const u = f.eye.getUtoTmapping(f.pace(e), 0) // by distance, so the waypoints' spacing sets no speed
+    camera.position.copy(f.eye.getPoint(u))
+    camera.lookAt(f.look.getPoint(u))
     // roll like a drone banking into its turns, level again at both ends
-    camera.rotateZ(0.2 * Math.sin(e * Math.PI * 6) * Math.sin(e * Math.PI))
+    camera.rotateZ(0.07 * Math.sin(e * Math.PI * 6) * Math.sin(e * Math.PI))
     if (controls.current) setShift(controls.current, cardRoom(e))
     if (f.t === 1) useStadium.getState().setTouring(false)
   })

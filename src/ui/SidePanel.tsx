@@ -31,15 +31,15 @@ function Overview() {
               onMouseEnter={() => hoverStand(s.id)}
               onMouseLeave={() => hoverStand(null)}
               onClick={() => focusStand(s.id)}
-              className={`w-full cursor-pointer rounded-2xl border bg-ink/5 px-3 py-3 text-left text-ink transition active:scale-[.97] ${hovered === s.id ? 'border-accent' : 'border-transparent hover:border-accent'}`}
+              className={`w-full cursor-pointer rounded-2xl border bg-ink/5 px-3 py-3 md:max-lg:px-1.5 text-left text-ink transition active:scale-[.97] ${hovered === s.id ? 'border-accent' : 'border-transparent hover:border-accent'}`}
             >
-              {/* four across: the seat count sits under the name until there is room beside it */}
-              <div className="flex items-center justify-between gap-2 whitespace-nowrap text-sm font-medium md:flex-col md:items-start md:gap-0.5 md:text-xs lg:text-sm min-[74rem]:flex-row min-[74rem]:items-center min-[74rem]:justify-between">
-                <span className="flex items-center gap-2">
+              {/* four across: the seat count sits under the name */}
+              <div className="flex items-center justify-between gap-2 whitespace-nowrap text-base font-semibold md:flex-col md:items-start md:gap-0.5 md:text-[clamp(11px,1.4vw,1rem)]">
+                <span className="flex items-center gap-2 md:max-lg:gap-1.5">
                   <i className="size-2.5 rounded-full" style={{ background: s.color }} />
                   {s.name}
                 </span>
-                <span className="text-xs text-mute md:pl-4.5 min-[74rem]:pl-0">
+                <span className="text-xs font-medium text-mute md:pl-4 md:text-[clamp(10px,1.1vw,0.75rem)] lg:pl-4.5">
                   {n(total(s.id))} seats
                 </span>
               </div>
