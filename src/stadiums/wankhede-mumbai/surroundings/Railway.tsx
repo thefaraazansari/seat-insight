@@ -1,3 +1,4 @@
+import { noRaycast } from '../../shared/Models'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import {
@@ -505,26 +506,26 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
         ref={poleMesh}
         args={[poleGeo, mats.pole, Math.max(1, poles.length / 2)]}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
       <instancedMesh
         ref={bodyMesh}
         args={[body, mats.body, total]}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
       <instancedMesh
         ref={winMesh}
         args={[windows, mats.win, total]}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
       <points
         ref={lightPts}
         geometry={lightGeo}
         material={mats.glow}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
       {Array.from({ length: routes.length * PER_TRACK }, (_, i) => (
         <group key={i} ref={(g) => void (lampGroups.current[i] = g)} visible={false}>
@@ -535,7 +536,7 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
             material={mats.beam}
             position={[0, 1.9, 0.4]}
             frustumCulled={false}
-            raycast={() => {}}
+            raycast={noRaycast}
           />
         </group>
       ))}

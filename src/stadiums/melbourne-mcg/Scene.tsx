@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { STANDS } from './data/layout'
+import { STANDS } from '../current'
 import { BlockPickers, StandLabels } from '../shared/Blocks'
 import { City } from './surroundings/City'
 import { CameraRig } from '../shared/CameraRig'

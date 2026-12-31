@@ -1,4 +1,7 @@
+import { noRaycast } from './Models'
+import { hash1 } from './city'
 import { useGLTF } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   type BufferGeometry,
@@ -9,6 +12,7 @@ import {
   Object3D,
   Vector3,
 } from 'three'
+import { live } from './Environment'
 import { sway } from './surface'
 
 /** Fractal trees built by scripts/blender/models.py: three shapes, each with a coarse copy. */
@@ -31,11 +35,6 @@ function softCrown(g: BufferGeometry) {
   return g
 }
 
-const hash1 = (n: number) => {
-  const x = Math.sin(n * 12.9898) * 43758.5453
-  return x - Math.floor(x)
-}
-
 /**
  * Fractal trees, each turned, sized and shaded on its own. Beyond `detail` metres from the ground
  * they use coarse copies of the shapes.
@@ -44,10 +43,13 @@ export function Trees({
   trees,
   size = 2.3,
   detail = 350,
+  glow = 0,
 }: {
   trees: [number, number][]
   size?: number
   detail?: number
+  /** how much green they keep at night, as under lamps, instead of going black */
+  glow?: number
 }) {
   const meshes = useRef<(InstancedMesh | null)[]>([])
   // three shapes in full detail for the parks by the ground, and their coarse copies further out
@@ -64,9 +66,22 @@ export function Trees({
     return out
   }, [shapes, trees, detail])
   const material = useMemo(
-    () => sway(new MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.02, true),
+    () =>
+      sway(
+        new MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 1,
+          emissive: '#2f4a26',
+          emissiveIntensity: 0,
+        }),
+        0.02,
+        true,
+      ),
     [],
   )
+  useFrame(() => {
+    material.emissiveIntensity = glow * Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
+  })
   useLayoutEffect(() => {
     const o = new Object3D()
     groups.forEach((group, k) => {
@@ -93,7 +108,7 @@ export function Trees({
           ref={(m) => void (meshes.current[k] = m)}
           args={[shape, material, groups[k].length]}
           frustumCulled={false}
-          raycast={() => {}}
+          raycast={noRaycast}
         />
       ))}
     </group>

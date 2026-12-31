@@ -1,0 +1,65 @@
+// What every ground has: the mown grass texture, its grain, the inner circle, and the pitch with creases and stumps.
+import { CanvasTexture, type MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { surface } from './surface'
+
+const patched = new WeakSet<MeshStandardMaterial>()
+/** Ref callback: add grain to a declared material, once. */
+const grain = (opts: Parameters<typeof surface>[1]) => (m: MeshStandardMaterial | null) => {
+  if (!m || patched.has(m)) return
+  patched.add(m)
+  surface(m, opts).needsUpdate = true
+}
+export const turfGrain = grain({ scale: 9, tint: 0.3, rough: 0.2, bump: 0.2 })
+const pitchGrain = grain({ scale: 3, tint: 0.35, bump: 0.3 })
+
+/** Grass in `n` mowing stripes. */
+export function stripes(n: number) {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 16
+  const g = c.getContext('2d')!
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = i % 2 ? '#2d8a39' : '#3fa04a'
+    g.fillRect((i * 1024) / n, 0, 1024 / n, 16)
+  }
+  const t = new CanvasTexture(c)
+  t.colorSpace = SRGBColorSpace
+  return t
+}
+
+export function Pitch() {
+  return (
+    <>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.03}>
+        <ringGeometry args={[27.2, 27.5, 96]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.55} />
+      </mesh>
+      {/* the 22-yard pitch, running north-south, with creases and stumps */}
+      <mesh rotation-x={-Math.PI / 2} position-y={0.04}>
+        <planeGeometry args={[3.05, 20.12]} />
+        <meshStandardMaterial ref={pitchGrain} color="#c9b27c" roughness={1} />
+      </mesh>
+      {[-1, 1].map((e) => (
+        <group key={e}>
+          <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, e * 8.84]}>
+            <planeGeometry args={[3.66, 0.06]} />
+            <meshBasicMaterial color="#fff" />
+          </mesh>
+          {/* stumps and bails, scaled up with the players (about 1.3x life size) so they read properly */}
+          {[-0.13, 0, 0.13].map((x) => (
+            <mesh key={x} position={[x, 0.48, e * 10.06]}>
+              <cylinderGeometry args={[0.036, 0.036, 0.96, 8]} />
+              <meshStandardMaterial color="#f3ead2" />
+            </mesh>
+          ))}
+          {[-0.065, 0.065].map((x) => (
+            <mesh key={x} position={[x, 0.975, e * 10.06]}>
+              <boxGeometry args={[0.13, 0.026, 0.04]} />
+              <meshStandardMaterial color="#d9c48a" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </>
+  )
+}

@@ -1,3 +1,4 @@
+import { noRaycast } from './Models'
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
@@ -155,7 +156,7 @@ function BlockLetter({ stand, tier, block }: { stand: number; tier: number; bloc
       matrix={pos}
       matrixAutoUpdate={false}
       renderOrder={5}
-      raycast={() => {}}
+      raycast={noRaycast}
     />
   )
 }

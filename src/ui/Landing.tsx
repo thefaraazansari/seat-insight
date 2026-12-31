@@ -42,7 +42,7 @@ export default function Landing() {
                 className="group relative block size-full overflow-hidden outline-none"
               >
                 <img
-                  src={`${import.meta.env.BASE_URL}previews/${s.slug}.jpg`}
+                  src={`${import.meta.env.BASE_URL}previews/${s.slug}.webp`}
                   alt={`${s.name} in 3D from above`}
                   width={1324}
                   height={1000}

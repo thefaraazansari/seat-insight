@@ -1,3 +1,4 @@
+import { noRaycast } from './Models'
 import { surface, clockUniform } from './surface'
 import { Line, useGLTF } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
@@ -32,10 +33,10 @@ import {
   buildStrip,
   buildTerrace,
   levelsOf,
-  PROFILE_OF,
+  PROFILE,
   ptOnStand,
   stadium,
-  STRIPS_OF,
+  STRIPS,
 } from '../current'
 import { useModel } from './Models'
 import { useStadium } from '../../store/useStadium'
@@ -50,7 +51,6 @@ const STAND_HOVER = STAND_COLORS.map((c) =>
 )
 const SELECTED_YELLOW = new Color('#ffd21a').multiplyScalar(1.9)
 const SELECTED_WHITE = new Color('#ffffff').multiplyScalar(2.2)
-const noRaycast = () => {}
 
 /** Plain folded-plate seat, for the overview where thousands are on screen and each is a few pixels. */
 function seatShape() {
@@ -664,7 +664,7 @@ function HoverBorder({ i }: { i: number }) {
     const { t0, t1 } = STANDS[i]
     // from the front wall to the highest point at the back of the seats; straight sides, because following every
     // step stacks the see-through line caps into blobs
-    const profile = PROFILE_OF(i)
+    const profile = PROFILE
     const front = profile[0]
     const back = profile.reduce((best, p) => (p[1] > best[1] ? p : best), front)
     const at = ([d, y]: readonly number[], deg: number): [number, number, number] => {
@@ -703,12 +703,12 @@ export function StandView({ i }: { i: number }) {
   const terrace = useMemo(() => buildTerrace(stand), [stand])
   const roof = useMemo(() => (stand.roof ? buildRoof(stand) : null), [stand])
   const rim = useMemo(() => (stand.roof ? buildRim(stand) : null), [stand])
-  const strips = useMemo(() => STRIPS_OF(i).map((_, k) => buildStrip(stand, k)), [stand, i])
+  const strips = useMemo(() => STRIPS.map((_, k) => buildStrip(stand, k)), [stand])
   // strip 0 is the lower banner (between levels 1 and 2): the stand's name; strip 1 is the top banner: flags
   const labelMats = useMemo(() => {
     // length in metres of banner strip k along the stand, measured on the real curve
     const stripArc = (k: number) => {
-      const d = (STRIPS_OF(i)[k] ?? STRIPS_OF(i)[0]).d - 0.1
+      const d = (STRIPS[k] ?? STRIPS[0]).d - 0.1
       let len = 0
       let prev = ptOnStand(d, (stand.t0 * Math.PI) / 180)
       for (let q = 1; q <= 40; q++) {

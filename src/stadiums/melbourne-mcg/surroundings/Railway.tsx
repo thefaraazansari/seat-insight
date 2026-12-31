@@ -1,3 +1,4 @@
+import { noRaycast } from '../../shared/Models'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
@@ -208,10 +209,15 @@ export function Railway({ rails }: { rails: Pt[][] }) {
         ref={body}
         args={[geo.b, mats.b, N]}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
-      <instancedMesh ref={win} args={[geo.w, mats.w, N]} frustumCulled={false} raycast={() => {}} />
-      <points geometry={lightGeo} material={mats.glow} frustumCulled={false} raycast={() => {}} />
+      <instancedMesh
+        ref={win}
+        args={[geo.w, mats.w, N]}
+        frustumCulled={false}
+        raycast={noRaycast}
+      />
+      <points geometry={lightGeo} material={mats.glow} frustumCulled={false} raycast={noRaycast} />
       {portals.map((p, i) => (
         <group key={`p${i}`} position={[p.x, 0, p.z]} rotation-y={Math.atan2(p.hx, p.hz)}>
           {[-1, 1].map((s) => (
@@ -240,7 +246,7 @@ export function Railway({ rails }: { rails: Pt[][] }) {
             material={mats.beam}
             position={[0, 1.9, 0.4]}
             frustumCulled={false}
-            raycast={() => {}}
+            raycast={noRaycast}
           />
         </group>
       ))}

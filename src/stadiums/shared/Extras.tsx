@@ -1,3 +1,4 @@
+import { noRaycast } from './Models'
 import { useModel } from './Models'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
@@ -19,8 +20,6 @@ import {
 import { outerRadiusAt, stadium } from '../current'
 import { live } from './Environment'
 import { clockUniform, tourShot } from './surface'
-
-const noRaycast = () => null
 
 /** Posts and lamp heads under the street lamp glows. `lamps` holds one point per lamp head. */
 export function LampPosts({ lamps }: { lamps: BufferGeometry }) {

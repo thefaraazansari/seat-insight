@@ -1,3 +1,4 @@
+import { noRaycast } from '../../shared/Models'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import {
@@ -194,7 +195,7 @@ export function Marine({ coast }: { coast: P[] }) {
         roughness: 1,
         side: DoubleSide,
         depthWrite: false,
-        emissive: '#ffb066',
+        emissive: '#a9a8a4',
         emissiveIntensity: 0,
       }),
       wall: new MeshStandardMaterial({
@@ -209,7 +210,7 @@ export function Marine({ coast }: { coast: P[] }) {
           color: '#ffffff',
           roughness: 0.85,
           metalness: 0,
-          emissive: '#b98a5e',
+          emissive: '#7d8698',
           emissiveIntensity: 0,
         }),
         {
@@ -250,7 +251,7 @@ export function Marine({ coast }: { coast: P[] }) {
       tetra.current.instanceMatrix.needsUpdate = true
     }
     const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
-    mats.prom.emissiveIntensity = night * 0.13
+    mats.prom.emissiveIntensity = night * 0.09
     // lit by the sea-front lamps, so the shoreline stays readable at night
     mats.tetra.emissiveIntensity = night * 0.16
   })
@@ -259,12 +260,12 @@ export function Marine({ coast }: { coast: P[] }) {
     <group>
       <mesh geometry={data.prom} material={mats.prom} renderOrder={5} />
       <mesh geometry={data.wall} material={mats.wall} renderOrder={5} />
-      <Trees trees={coastTrees} size={1.8} detail={Infinity} />
+      <Trees trees={coastTrees} size={1.8} detail={Infinity} glow={0.3} />
       <instancedMesh
         ref={tetra}
         args={[geos.tetra, mats.tetra, tetraPos.length / 6]}
         frustumCulled={false}
-        raycast={() => {}}
+        raycast={noRaycast}
       />
     </group>
   )
