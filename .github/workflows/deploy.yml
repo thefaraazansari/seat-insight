@@ -18,6 +18,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: node --experimental-strip-types src/ui/spring.check.ts
+      - run: node --experimental-strip-types src/ui/seatFacts.check.ts
+      - run: node --experimental-strip-types src/sound/mix.check.ts
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
