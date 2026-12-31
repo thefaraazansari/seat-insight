@@ -75,7 +75,12 @@ canvas:active {
       background-color 0.8s,
       color 0.8s,
       border-color 0.8s,
-      scale 0.1s ease-out;
+      scale 0.1s ease-out,
+      opacity 1.6s ease-in-out;
+  }
+  /* fade each surface itself: fading their parent would switch the backdrop blur off until the end */
+  .faded .glass {
+    opacity: 0;
   }
 }
 
@@ -138,14 +143,6 @@ canvas:active {
   }
   to {
     transform: perspective(400px) rotateY(8deg) skewY(1.5deg);
-  }
-}
-@keyframes beam {
-  from {
-    rotate: -9deg;
-  }
-  to {
-    rotate: 9deg;
   }
 }
 @keyframes twinkle {

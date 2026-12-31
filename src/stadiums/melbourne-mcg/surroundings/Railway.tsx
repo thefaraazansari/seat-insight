@@ -2,7 +2,6 @@ import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   AdditiveBlending,
-  BoxGeometry,
   BufferGeometry,
   Color,
   DoubleSide,
@@ -16,8 +15,8 @@ import {
   PointsMaterial,
   SphereGeometry,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { glowTexture, live } from '../../shared/Environment'
+import { useModel } from '../../shared/Models'
 
 type Pt = [number, number]
 interface Line {
@@ -25,6 +24,7 @@ interface Line {
   cum: number[]
   len: number
 }
+const TRAINS = `${import.meta.env.BASE_URL}models/vehicles.glb`
 const CAR_L = 20
 const GAP = 1
 const CARS = 6
@@ -34,7 +34,8 @@ const GAP_LEN = 500
 
 const toLine = (p: Pt[]): Line => {
   const cum = [0]
-  for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]))
+  for (let i = 1; i < p.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]))
   return { pts: p, cum, len: cum[cum.length - 1] }
 }
 
@@ -91,18 +92,20 @@ export function Railway({ rails }: { rails: Pt[][] }) {
       }),
     [lines],
   )
-  if (import.meta.env.DEV) (window as unknown as { __trainLines: number[] }).__trainLines = lines.map((l) => Math.round(l.len))
+  if (import.meta.env.DEV)
+    (window as unknown as { __trainLines: number[] }).__trainLines = lines.map((l) =>
+      Math.round(l.len),
+    )
   const N = trains.length * CARS
   const body = useRef<InstancedMesh>(null)
   const win = useRef<InstancedMesh>(null)
-  const geo = useMemo(() => {
-    const b = new BoxGeometry(3.1, 3.4, CAR_L).translate(0, 2.4, 0)
-    const stripe = new BoxGeometry(3.14, 0.7, CAR_L - 0.2).translate(0, 1.5, 0)
-    return { b: mergeGeometries([b.toNonIndexed(), stripe.toNonIndexed()].map((g) => (g.deleteAttribute('uv'), g.deleteAttribute('normal'), g)))!, w: new BoxGeometry(3.2, 0.9, CAR_L - 1.4).translate(0, 3.2, 0) }
-  }, [])
+  const geo = {
+    b: useModel('metro', TRAINS)[0].geometry,
+    w: useModel('metroWin', TRAINS)[0].geometry,
+  }
   const mats = useMemo(
     () => ({
-      b: new MeshStandardMaterial({ color: '#e6ebf1', roughness: 0.5, metalness: 0.2 }),
+      b: new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 }),
       w: new MeshBasicMaterial({ color: '#2b3340' }),
       lamp: new MeshBasicMaterial({ color: '#7d828c' }),
       beam: new MeshBasicMaterial({
@@ -129,7 +132,10 @@ export function Railway({ rails }: { rails: Pt[][] }) {
   // headlamps: two lenses, a soft pool of light ahead on the track and a glow point per lamp, at night only
   const lampGroups = useRef<(Group | null)[]>([])
   const lampGeo = useMemo(() => new SphereGeometry(0.28, 8, 6), [])
-  const beamGeo = useMemo(() => new PlaneGeometry(9, 34).rotateX(-Math.PI / 2).translate(0, -1.7, 17), [])
+  const beamGeo = useMemo(
+    () => new PlaneGeometry(9, 34).rotateX(-Math.PI / 2).translate(0, -1.7, 17),
+    [],
+  )
   const lightGeo = useMemo(() => {
     const g = new BufferGeometry()
     // every slot starts far below the ground: unused slots left at (0,0,0) showed as a white glow in the middle of the pitch
@@ -175,7 +181,17 @@ export function Railway({ rails }: { rails: Pt[][] }) {
         g.visible = true
         g.position.set(p.x, 0.2, p.z)
         g.rotation.y = Math.atan2(hx, hz)
-        lp.set([p.x - hz * 0.9 + hx * 0.4, 2.1, p.z + hx * 0.9 + hz * 0.4, p.x + hz * 0.9 + hx * 0.4, 2.1, p.z - hx * 0.9 + hz * 0.4], ti * 6)
+        lp.set(
+          [
+            p.x - hz * 0.9 + hx * 0.4,
+            2.1,
+            p.z + hx * 0.9 + hz * 0.4,
+            p.x + hz * 0.9 + hx * 0.4,
+            2.1,
+            p.z - hx * 0.9 + hz * 0.4,
+          ],
+          ti * 6,
+        )
       } else {
         if (g) g.visible = false
         lp.set([0, -50, 0, 0, -50, 0], ti * 6)
@@ -188,7 +204,12 @@ export function Railway({ rails }: { rails: Pt[][] }) {
   if (!N) return null
   return (
     <group userData={{ moving: true }}>
-      <instancedMesh ref={body} args={[geo.b, mats.b, N]} frustumCulled={false} raycast={() => {}} />
+      <instancedMesh
+        ref={body}
+        args={[geo.b, mats.b, N]}
+        frustumCulled={false}
+        raycast={() => {}}
+      />
       <instancedMesh ref={win} args={[geo.w, mats.w, N]} frustumCulled={false} raycast={() => {}} />
       <points geometry={lightGeo} material={mats.glow} frustumCulled={false} raycast={() => {}} />
       {portals.map((p, i) => (
@@ -214,7 +235,13 @@ export function Railway({ rails }: { rails: Pt[][] }) {
         <group key={i} ref={(g) => void (lampGroups.current[i] = g)} visible={false}>
           <mesh geometry={lampGeo} material={mats.lamp} position={[-0.9, 1.9, 0.15]} />
           <mesh geometry={lampGeo} material={mats.lamp} position={[0.9, 1.9, 0.15]} />
-          <mesh geometry={beamGeo} material={mats.beam} position={[0, 1.9, 0.4]} frustumCulled={false} raycast={() => {}} />
+          <mesh
+            geometry={beamGeo}
+            material={mats.beam}
+            position={[0, 1.9, 0.4]}
+            frustumCulled={false}
+            raycast={() => {}}
+          />
         </group>
       ))}
     </group>

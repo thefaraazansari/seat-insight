@@ -1,5 +1,11 @@
 import { useMemo } from 'react'
-import { BufferGeometry, CanvasTexture, Float32BufferAttribute, SRGBColorSpace, type MeshStandardMaterial } from 'three'
+import {
+  BufferGeometry,
+  CanvasTexture,
+  Float32BufferAttribute,
+  SRGBColorSpace,
+  type MeshStandardMaterial,
+} from 'three'
 import { ptOnStand } from '../data/layout'
 import { surface } from '../../shared/surface'
 

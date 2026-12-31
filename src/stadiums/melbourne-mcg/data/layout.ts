@@ -44,5 +44,6 @@ export const {
   TOWERS,
   STRIPS_OF,
   OUTER_OF,
+  PROFILE_OF,
   TOP_OF,
 } = createLayout((stadiums as Record<string, StadiumData>)[STADIUM_ID])

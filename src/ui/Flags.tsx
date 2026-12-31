@@ -26,7 +26,12 @@ export function AusFlag({ className = 'w-28 sm:w-36' }: { className?: string }) 
         <path d="M0,0 v30 h60 v-30 z" fill="#00247d" />
         <g clipPath="url(#au-c)">
           <path d="M0,0 L30,15 M30,0 L0,15" stroke="#fff" strokeWidth="3" />
-          <path d="M0,0 L30,15 M30,0 L0,15" clipPath="url(#au-t)" stroke="#C8102E" strokeWidth="2" />
+          <path
+            d="M0,0 L30,15 M30,0 L0,15"
+            clipPath="url(#au-t)"
+            stroke="#C8102E"
+            strokeWidth="2"
+          />
           <path d="M15,0 v15 M0,7.5 h30" stroke="#fff" strokeWidth="5" />
           <path d="M15,0 v15 M0,7.5 h30" stroke="#C8102E" strokeWidth="3" />
         </g>
@@ -42,7 +47,6 @@ export function AusFlag({ className = 'w-28 sm:w-36' }: { className?: string }) 
     </svg>
   )
 }
-
 
 export function Flag({ className = 'w-24 sm:w-32' }: { className?: string }) {
   const spokes = Array.from({ length: 24 }, (_, i) => (i * 15 * Math.PI) / 180)

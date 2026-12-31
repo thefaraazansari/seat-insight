@@ -1,8 +1,8 @@
+import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import {
   AdditiveBlending,
-  BoxGeometry,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
@@ -12,8 +12,8 @@ import {
   Points,
   PointsMaterial,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { glowTexture, live } from './Environment'
+import { useModel } from './Models'
 
 /** One stretch of road handed to the traffic: its centre line, width and one-way flag. */
 export interface Piece {
@@ -99,37 +99,9 @@ function overlap(
   return true
 }
 
-function part(w: number, h: number, l: number, x: number, y: number, z: number, shade: number) {
-  const g = new BoxGeometry(w, h, l).translate(x, y, z).toNonIndexed()
-  g.setAttribute(
-    'color',
-    new Float32BufferAttribute(new Array(g.attributes.position.count * 3).fill(shade), 3),
-  )
-  return g
-}
-// Local +z is the direction of travel. Vertex colour 1 takes the per-vehicle tint; darker parts stay dark.
-const GEO: Record<Kind, BufferGeometry> = {
-  car: mergeGeometries([
-    part(1.8, 0.75, 4.2, 0, 0.7, 0, 1),
-    part(1.6, 0.6, 2.2, 0, 1.35, -0.2, 0.18),
-    part(1.82, 0.25, 4.0, 0, 0.3, 0, 0.1),
-  ]),
-  taxi: mergeGeometries([
-    part(1.8, 0.75, 4.2, 0, 0.7, 0, 0.03),
-    part(1.6, 0.62, 2.2, 0, 1.36, -0.2, 1),
-    part(1.82, 0.25, 4.0, 0, 0.3, 0, 0.03),
-  ]),
-  bus: mergeGeometries([
-    part(2.6, 3.1, 10.5, 0, 1.9, 0, 1),
-    part(2.62, 0.9, 9.6, 0, 2.5, 0, 0.16),
-    part(2.4, 0.15, 10.2, 0, 3.5, 0, 0.9),
-  ]),
-  auto: mergeGeometries([
-    part(1.3, 0.9, 2.7, 0, 0.7, 0, 0.1),
-    part(1.4, 0.12, 2.2, 0, 1.75, -0.1, 1),
-    part(1.25, 0.8, 0.9, 0, 1.2, 0.8, 0.2),
-  ]),
-}
+const FILE = `${import.meta.env.BASE_URL}models/vehicles.glb`
+useGLTF.preload(FILE, false, false)
+
 const TINT: Record<Kind, Color | null> = {
   car: null,
   taxi: new Color('#ffc400'),
@@ -308,7 +280,22 @@ function nextLane(l: Lane, rnd: () => number): Lane | null {
 
 /** `autos: false` leaves out the Indian black-and-yellow taxis and auto-rickshaws, and any black or yellow car. */
 /** `headlights: false` leaves out the glowing headlight points at night. */
-export function Traffic({ pieces, autos = true, headlights = true }: { pieces: Piece[]; autos?: boolean; headlights?: boolean }) {
+export function Traffic({
+  pieces,
+  autos = true,
+  headlights = true,
+}: {
+  pieces: Piece[]
+  autos?: boolean
+  headlights?: boolean
+}) {
+  // +z is the direction of travel; vertex colour 1 takes the per-vehicle tint, darker parts stay dark
+  const models = {
+    car: useModel('car', FILE)[0],
+    taxi: useModel('taxi', FILE)[0],
+    bus: useModel('bus', FILE)[0],
+    auto: useModel('auto', FILE)[0],
+  }
   const { vehicles, counts, lanes } = useMemo(() => {
     const r = rng(7)
     const vs: Vehicle[] = []
@@ -345,7 +332,18 @@ export function Traffic({ pieces, autos = true, headlights = true }: { pieces: P
         const n = Math.max(1, Math.floor(lane.len / sp))
         for (let i = 0; i < n && vs.length < MAX_VEHICLES; i++) {
           const q = r()
-          const kind: Kind = q < 0.72 ? 'car' : q < 0.86 ? (autos ? 'taxi' : 'car') : q < 0.89 ? 'bus' : autos ? 'auto' : 'car' // mostly cars, only a few buses
+          const kind: Kind =
+            q < 0.72
+              ? 'car'
+              : q < 0.86
+                ? autos
+                  ? 'taxi'
+                  : 'car'
+                : q < 0.89
+                  ? 'bus'
+                  : autos
+                    ? 'auto'
+                    : 'car' // mostly cars, only a few buses
           const [lo, hi] = SPEED[kind]
           const speed = lo + r() * (hi - lo)
           const v: Vehicle = {
@@ -463,7 +461,9 @@ export function Traffic({ pieces, autos = true, headlights = true }: { pieces: P
       if (!m || tinted.current.has(m)) continue
       tinted.current.add(m)
       const r = rng(11)
-      const pal = autos ? CAR_COLORS : CAR_COLORS.filter((c) => !['f2b705', '2b2f36'].includes(c.getHexString()))
+      const pal = autos
+        ? CAR_COLORS
+        : CAR_COLORS.filter((c) => !['f2b705', '2b2f36'].includes(c.getHexString()))
       for (const v of vehicles) {
         const c = TINT[v.kind] ?? pal[Math.floor(r() * pal.length)]
         if (v.kind === k) m.setColorAt(v.slot, c)
@@ -603,9 +603,10 @@ export function Traffic({ pieces, autos = true, headlights = true }: { pieces: P
         // (its own lane first, else a few random lanes, so the traffic never drains away)
         for (let attempt = 0; v.sc <= 0 && attempt < 4; attempt++) {
           if (attempt) v.lane = lanes[Math.floor(pick() * lanes.length)]
-          if (v.lane.cars.some((c) => c.s < 10)) continue
+          // reset with the lane, even if it turns out busy: the old segment may not exist on the new one
           v.s = 0
           v.seg = 0
+          if (v.lane.cars.some((c) => c.s < 10)) continue
           const p = place(v)
           if (!occupied(grid, p.x, p.z, p.hx, p.hz, HL[v.kind] + 2.5, HW[v.kind] + 0.4, v)) {
             v.sc = 0.001
@@ -718,7 +719,7 @@ export function Traffic({ pieces, autos = true, headlights = true }: { pieces: P
           <instancedMesh
             key={k}
             ref={(m) => void (meshes.current[k] = m)}
-            args={[GEO[k], mats.body, counts[k]]}
+            args={[models[k].geometry, mats.body, counts[k]]}
             frustumCulled={false}
             raycast={() => {}}
           />

@@ -21,6 +21,14 @@ interface State {
   /** left info card open (true) or collapsed to its title bar (false) */
   panelOpen: boolean
   togglePanel: () => void
+  /** the opening flight is over and the camera is at rest over the ground */
+  arrived: boolean
+  setArrived: () => void
+  /** the drone tour of the city is playing */
+  touring: boolean
+  setTouring: (on: boolean) => void
+  /** a six is being watched from a seat: the controls stay out of the way */
+  watching: boolean
   activeStand: number | null
   /** Selected level inside the open stand (null = all levels). */
   activeTier: number | null
@@ -70,6 +78,11 @@ export const useStadium = create<State>((set, get) => ({
   time: urlTime(),
   mode: 'overview',
   panelOpen: true,
+  arrived: false,
+  setArrived: () => set({ arrived: true }),
+  touring: false,
+  watching: false,
+  setTouring: (touring) => set({ touring, hoveredStand: null }),
   togglePanel: () => set((s) => ({ panelOpen: !s.panelOpen })),
   activeStand: null,
   activeTier: null,
@@ -144,20 +157,11 @@ export const useStadium = create<State>((set, get) => ({
     if (sel) set({ mode: 'seat', activeStand: sel.stand, hoveredSeat: null })
   },
   back: () => {
-    const { mode } = get()
-    if (mode === 'seat') set({ mode: 'stand' })
-    else if (mode === 'stand' && get().activeBlock)
+    const { mode, activeBlock, backToBlock, backToStadium } = get()
+    if (mode === 'seat') backToBlock()
+    else if (mode === 'stand' && activeBlock)
       set({ activeBlock: null, activeTier: null, hoveredSeat: null, selectedSeat: null })
-    else if (mode === 'stand')
-      set({
-        mode: 'overview',
-        activeStand: null,
-        activeTier: null,
-        activeBlock: null,
-        hoveredBlock: null,
-        selectedSeat: null,
-        hoveredSeat: null,
-      })
+    else if (mode === 'stand') backToStadium()
   },
 }))
 

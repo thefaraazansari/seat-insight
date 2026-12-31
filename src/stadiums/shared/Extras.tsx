@@ -1,3 +1,4 @@
+import { useModel } from './Models'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
@@ -6,16 +7,18 @@ import {
   BufferGeometry as Geometry,
   CanvasTexture,
   Float32BufferAttribute,
+  InstancedBufferAttribute,
   type Group,
   type InstancedMesh,
   MeshBasicMaterial,
   Object3D,
   ShaderMaterial,
   SRGBColorSpace,
+  Vector3,
 } from 'three'
 import { outerRadiusAt, stadium } from '../current'
 import { live } from './Environment'
-import { clockUniform } from './surface'
+import { clockUniform, tourShot } from './surface'
 
 const noRaycast = () => null
 
@@ -82,6 +85,7 @@ function signTexture(text: string) {
 
 /** Four named entrance arches on the concourse. */
 export function Gates() {
+  const arch = useModel('gate')
   const signs = useMemo(
     () =>
       [1, 2, 3, 4].map(
@@ -98,16 +102,9 @@ export function Gates() {
         const z = r * Math.sin(t)
         return (
           <group key={deg} position={[x, 0, z]} rotation-y={Math.atan2(x, z)}>
-            {[-8, 8].map((px) => (
-              <mesh key={px} position={[px, 3.5, 0]} raycast={noRaycast}>
-                <boxGeometry args={[1.2, 7, 1.2]} />
-                <meshStandardMaterial color="#e6e2d8" roughness={0.8} />
-              </mesh>
+            {arch.map((p) => (
+              <mesh key={p.uuid} geometry={p.geometry} material={p.material} raycast={noRaycast} />
             ))}
-            <mesh position={[0, 8, 0]} raycast={noRaycast}>
-              <boxGeometry args={[18, 2.4, 0.8]} />
-              <meshStandardMaterial color="#10366b" />
-            </mesh>
             <mesh position={[0, 8, 0.42]} material={signs[i]} raycast={noRaycast}>
               <planeGeometry args={[17.4, 2.1]} />
             </mesh>
@@ -129,22 +126,49 @@ function wander(reach: number) {
     a.size * Math.sin(t * a.speed + a.phase) + b.size * Math.sin(t * b.speed + b.phase)
 }
 
+/** A bird seen from above, nose towards +z: body, tail and two wings of two joints each. */
+function birdParts(count: number) {
+  // prettier-ignore
+  const half = [
+    // body and tail
+    0, 0, 0.75, 0.16, 0, 0.1, 0, 0, -0.45, 0, 0, -0.45, 0.28, 0, -0.85, 0, 0, -0.7,
+    // inner wing, out to the wrist at x = 0.9
+    0.1, 0, 0.3, 0.9, 0, 0.2, 0.9, 0, -0.25, 0.1, 0, 0.3, 0.9, 0, -0.25, 0.1, 0, -0.2,
+    // outer wing, swept back to the tip
+    0.9, 0, 0.2, 1.8, 0, -0.35, 0.9, 0, -0.25,
+  ]
+  const points = [...half, ...half.map((v, i) => (i % 3 === 0 ? -v : v))]
+  const wing = new Geometry().setAttribute('position', new Float32BufferAttribute(points, 3))
+  // each bird's own place in the wing beat, and how fast it beats
+  const beat = Array.from({ length: count }, () => [Math.random() * 6.3, 7 + Math.random() * 4])
+  wing.setAttribute('flap', new InstancedBufferAttribute(new Float32Array(beat.flat()), 2))
+  const time = { value: 0 }
+  const material = new MeshBasicMaterial({ color: '#2b2f38', side: 2 })
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = time
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 flap;\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float s = abs(position.x);
+        float at = uTime * flap.y + flap.x;
+        // beat for a while, then glide
+        float work = smoothstep(-0.5, 0.2, sin(uTime * 0.6 + flap.x * 3.0));
+        float up = 0.14 + 0.75 * work * sin(at);
+        float bend = 0.55 * work * cos(at); // the tip trails the arm
+        transformed.y += min(s, 0.9) * sin(up) + max(s - 0.9, 0.0) * sin(up + bend);
+        transformed.x = sign(position.x) * (min(s, 0.9) * cos(up) + max(s - 0.9, 0.0) * cos(up + bend));`,
+      )
+  }
+  return { wing, material, time }
+}
+
 /** Small flocks roaming over the ground by day, each on its own random course. */
 export function Birds({ count = 32, flocks = 5 }) {
   const mesh = useRef<InstancedMesh>(null)
   const dummy = useMemo(() => new Object3D(), [])
-  // two wings in a shallow V, nose towards +z
-  const wing = useMemo(
-    () =>
-      new Geometry().setAttribute(
-        'position',
-        new Float32BufferAttribute(
-          [0, 0, 0.5, -1.6, 0.4, -0.3, 0, 0, -0.2, 0, 0, 0.5, 0, 0, -0.2, 1.6, 0.4, -0.3],
-          3,
-        ),
-      ),
-    [],
-  )
+  const { wing, material, time } = useMemo(() => birdParts(count), [count])
   const { paths, birds } = useMemo(() => {
     const spread = (n: number) => (Math.random() - 0.5) * n
     return {
@@ -160,7 +184,6 @@ export function Birds({ count = 32, flocks = 5 }) {
         y: spread(10),
         z: spread(34),
         lag: Math.random() * 1.5,
-        beat: 5 + Math.random() * 4,
       })),
     }
   }, [count, flocks])
@@ -169,6 +192,7 @@ export function Birds({ count = 32, flocks = 5 }) {
     if (!m) return
     m.visible = live.flood < 0.6
     if (!m.visible) return
+    time.value = clock.elapsedTime
     birds.forEach((bird, i) => {
       const path = paths[bird.flock]
       const t = clock.elapsedTime - bird.lag
@@ -181,7 +205,6 @@ export function Birds({ count = 32, flocks = 5 }) {
         z + bird.z + Math.cos(t * 1.4 + i * 2) * 11,
       )
       dummy.rotation.set(0, Math.atan2(path.x(t + 0.1) - x, path.z(t + 0.1) - z), 0)
-      dummy.scale.set(1, Math.sin(t * bird.beat + i) * 2, 1) // wing beat
       dummy.updateMatrix()
       m.setMatrixAt(i, dummy.matrix)
     })
@@ -191,18 +214,17 @@ export function Birds({ count = 32, flocks = 5 }) {
     <group userData={{ moving: true }}>
       <instancedMesh
         ref={mesh}
-        args={[wing, undefined, count]}
+        args={[wing, material, count]}
         frustumCulled={false}
         raycast={noRaycast}
-      >
-        <meshBasicMaterial color="#2b2f38" side={2} />
-      </instancedMesh>
+      />
     </group>
   )
 }
 
 const BURSTS = 8
 const SPARKS = 140
+const SHOT_SPARKS = 600
 
 /**
  * Night fireworks around the ground: every shot picks its own place, height, size, colour and
@@ -222,6 +244,12 @@ export function Fireworks() {
         burst.push(b)
       }
     }
+    // one more, much fuller burst, numbered BURSTS: only the drone tour fires it
+    for (let k = 0; k < SHOT_SPARKS; k++) {
+      const v = new Vector3().randomDirection().multiplyScalar(0.55 + Math.random() * 0.45)
+      dir.push(v.x, v.y, v.z)
+      burst.push(BURSTS)
+    }
     const geometry = new Geometry()
     // every spark is placed by the shader; `position` only sets how many there are
     for (const [name, data, size] of [
@@ -234,8 +262,8 @@ export function Fireworks() {
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      uniforms: { uClock: clockUniform },
-      vertexShader: `attribute vec3 dir; attribute float burst; uniform float uClock; varying vec4 vC;
+      uniforms: { uClock: clockUniform, uShot: tourShot },
+      vertexShader: `attribute vec3 dir; attribute float burst; uniform float uClock; uniform vec4 uShot; varying vec4 vC;
         float h(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
         void main(){
           float period = 2.6 + h(burst + 0.5) * 3.5;
@@ -250,9 +278,17 @@ export function Fireworks() {
           vec3 p = at + d * (18.0 + h(seed + 5.0) * 32.0) * (1.0 - pow(1.0 - t, 3.0)) - vec3(0.0, 16.0 * t * t, 0.0);
           vec3 tone = 0.62 + 0.38 * cos(6.2832 * (h(seed + 6.0) + vec3(0.0, 0.33, 0.67)));
           float fired = step(0.2, h(seed + 8.0)); // some turns stay dark, so the gaps vary too
+          float big = 7.0;
+          if (burst > ${BURSTS - 0.5}) {
+            t = clamp((uClock - uShot.w) / 3.0, 0.0, 1.0);
+            p = uShot.xyz + dir * 60.0 * (1.0 - pow(1.0 - t, 3.0)) - vec3(0.0, 16.0 * t * t, 0.0);
+            tone = mix(vec3(1.0, 0.75, 0.25), vec3(1.0, 0.95, 0.8), h(dir.x));
+            fired = step(0.0, uShot.w);
+            big = 14.0; // the drone passes right between these
+          }
           vC = vec4(tone, (1.0 - t * t) * fired);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp(1400.0 / -mv.z, 1.5, 7.0);
+          gl_PointSize = clamp(1400.0 / -mv.z, 1.5, big);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `varying vec4 vC;

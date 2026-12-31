@@ -1,4 +1,3 @@
-import { PerformanceMonitor } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import {
@@ -120,14 +119,4 @@ export function Effects() {
   })
 
   return null
-}
-
-/**
- * Calls `onSlow` when the frame rate stays under 50 for a few seconds, so the scene can drop to
- * fewer pixels. One way only: switching back and forth would blink the picture.
- */
-export function SlowGuard({ onSlow }: { onSlow: () => void }) {
-  // loading is slow on any machine, so start counting after it
-  const ready = useStadium((s) => s.ready)
-  return ready ? <PerformanceMonitor bounds={() => [50, 100]} onDecline={onSlow} /> : null
 }
