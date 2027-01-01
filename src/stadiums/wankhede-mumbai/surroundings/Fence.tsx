@@ -16,8 +16,11 @@ import {
   SRGBColorSpace,
 } from 'three'
 import { A, B } from '../../current'
-import { live } from '../../shared/Environment'
+import { nightness } from '../../shared/Environment'
 import { ROPE } from './Ground'
+
+const NIGHT_NET = new Color('#6b7382')
+const NIGHT_RAIL = new Color('#4d5460')
 
 /** Boundary safety cage: posts, a top rail and wire mesh running around the edge of the ground, between it and the stands. */
 const OFFSET = 1.0 // metres outside the boundary rope
@@ -202,9 +205,9 @@ export function Fence() {
 
   // basic materials ignore lights, so tint them down after dark by hand
   useFrame(() => {
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
-    mats.net.color.set('#dfe3ea').lerp(new Color('#6b7382'), night * 0.75)
-    mats.rail.color.set('#9aa1ad').lerp(new Color('#4d5460'), night * 0.75)
+    const night = nightness()
+    mats.net.color.set('#dfe3ea').lerp(NIGHT_NET, night * 0.75)
+    mats.rail.color.set('#9aa1ad').lerp(NIGHT_RAIL, night * 0.75)
   })
 
   return (

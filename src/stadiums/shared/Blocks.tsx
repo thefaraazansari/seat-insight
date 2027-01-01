@@ -108,7 +108,7 @@ function letterMat(ch: string) {
     const draw = () => {
       const g = c.getContext('2d')!
       g.clearRect(0, 0, 256, 256)
-      g.font = FONT
+      g.font = ch.length > 2 ? FONT.replace('200px', '130px') : FONT // block numbers are three wide
       g.textAlign = 'center'
       g.textBaseline = 'alphabetic'
       const b = g.measureText(ch)
@@ -147,7 +147,7 @@ function BlockLetter({ stand, tier, block }: { stand: number; tier: number; bloc
       .makeBasis(new Vector3(...f.x), new Vector3(...f.s), new Vector3(...f.n))
       .setPosition(...f.p)
       .multiply(new Matrix4().makeScale(LETTER, LETTER, 1))
-    return { pos: m, mat: letterMat(blockName(block, stand)) }
+    return { pos: m, mat: letterMat(blockName(block, stand, tier)) }
   }, [stand, tier, block])
   return (
     <mesh

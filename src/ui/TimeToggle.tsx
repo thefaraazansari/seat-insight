@@ -1,5 +1,6 @@
 import { TIMES, type TimeOfDay } from '../data/times'
 import { useStadium } from '../store/useStadium'
+import { Icon } from './Icon'
 
 const ICONS: Record<TimeOfDay, string> = {
   day: 'M12 4V2m0 20v-2M4 12H2m20 0h-2M5.6 5.6 4.2 4.2m15.6 15.6-1.4-1.4M18.4 5.6l1.4-1.4M4.2 19.8l1.4-1.4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z',
@@ -29,17 +30,7 @@ export function TimeToggle() {
           onClick={() => setTime(t)}
           className={`relative flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition active:scale-95 ${time === t ? 'text-accent-ink' : 'text-mute hover:text-ink'}`}
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d={ICONS[t]} />
-          </svg>
+          <Icon d={ICONS[t]} />
           <span className="hidden sm:inline">{TIMES[t].label}</span>
         </button>
       ))}

@@ -9,18 +9,15 @@ import {
   Float32BufferAttribute,
   InstancedMesh,
   LineBasicMaterial,
-  AdditiveBlending,
-  PlaneGeometry,
-  Group,
-  SphereGeometry,
   MeshBasicMaterial,
-  Points,
-  PointsMaterial,
   MeshStandardMaterial,
   Object3D,
 } from 'three'
-import { glowTexture, live } from '../../shared/Environment'
+import { nightness } from '../../shared/Environment'
+import { Headlamps, useHeadlamps } from '../../shared/headlamps'
 import { useModel } from '../../shared/Models'
+
+const LIT_WINDOW = new Color('#ffe2a0')
 
 type Pt = [number, number]
 
@@ -345,46 +342,15 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
       pole: new MeshStandardMaterial({ color: '#6f7680', roughness: 0.6 }),
       body: new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0 }),
       win: new MeshBasicMaterial({ color: '#2e2832' }),
-      lamp: new MeshBasicMaterial({ color: '#7d828c' }),
-      beam: new MeshBasicMaterial({
-        map: glowTexture,
-        color: '#fff1c2',
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        side: DoubleSide,
-      }),
-      glow: new PointsMaterial({
-        map: glowTexture,
-        size: 4,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        color: '#fff3c8',
-      }),
     }
   }, [])
 
   const poleGeo = useMemo(() => new CylinderGeometry(0.14, 0.2, 6.6, 6).translate(0, 3.3, 0), [])
-  const lightGeo = useMemo(() => {
-    const g = new BufferGeometry()
-    g.setAttribute('position', new Float32BufferAttribute(new Float32Array(6 * 2 * PER_TRACK), 3))
-    return g
-  }, [])
   const poleMesh = useRef<InstancedMesh>(null)
   const poleBuilt = useRef<InstancedMesh | null>(null)
   const bodyMesh = useRef<InstancedMesh>(null)
   const winMesh = useRef<InstancedMesh>(null)
-  const lightPts = useRef<Points>(null)
-  const lampGroups = useRef<(Group | null)[]>([])
-  const lampGeo = useMemo(() => new SphereGeometry(0.28, 8, 6), [])
-  // soft pool of light on the track ahead of the train (flat, fading out); visible at night only
-  const beamGeo = useMemo(
-    () => new PlaneGeometry(9, 34).rotateX(-Math.PI / 2).translate(0, -1.7, 17),
-    [],
-  )
+  const lamps = useHeadlamps(routes.length * PER_TRACK)
   const dummy = useMemo(() => new Object3D(), [])
 
   // two trains, one per track, each re-launched after a short random pause
@@ -399,7 +365,6 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
       })),
     )
   }
-  if (import.meta.env.DEV) (window as unknown as { __trains: unknown }).__trains = trains.current
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.1)
@@ -415,15 +380,11 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
       poleMesh.current.instanceMatrix.needsUpdate = true
     }
     // headlamps only shine at night; by day they are dull lenses and the beam is invisible
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
-    mats.win.color.set('#2e2832').lerp(new Color('#ffe2a0'), night)
-    mats.lamp.color.set('#7d828c').lerp(new Color('#fff6d6'), night)
-    mats.beam.opacity = night * 0.55
-    mats.glow.opacity = night
-    if (lightPts.current) lightPts.current.visible = night > 0.02
+    const night = nightness()
+    mats.win.color.set('#2e2832').lerp(LIT_WINDOW, night)
+    lamps.light()
 
     if (!bodyMesh.current || !winMesh.current) return
-    const lp = lightGeo.attributes.position.array as Float32Array
     trains.current.forEach((t, slot) => {
       if (t.s < 0) {
         t.wait -= dt
@@ -461,37 +422,13 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
         winMesh.current!.setMatrixAt(idx, dummy.matrix)
       }
       // headlamps on the front of the leading car
-      const g = lampGroups.current[slot]
       if (t.s >= 0 && t.s <= t.chain.len + 40) {
         const h = sample(t.chain, t.s)
         const b = sample(t.chain, t.s - 8)
-        const dx = h.x - b.x
-        const dz = h.z - b.z
-        const l = Math.hypot(dx, dz) || 1
-        if (g) {
-          g.visible = true
-          g.position.set(h.x, 0.2, h.z)
-          g.rotation.y = Math.atan2(dx, dz)
-        }
-        const hx = dx / l
-        const hz = dz / l
-        lp.set(
-          [
-            h.x - hz * 0.9 + hx * 0.4,
-            2.1,
-            h.z + hx * 0.9 + hz * 0.4,
-            h.x + hz * 0.9 + hx * 0.4,
-            2.1,
-            h.z - hx * 0.9 + hz * 0.4,
-          ],
-          slot * 6,
-        )
-      } else {
-        if (g) g.visible = false
-        lp.set([0, -50, 0, 0, -50, 0], slot * 6)
-      }
+        const l = Math.hypot(h.x - b.x, h.z - b.z) || 1
+        lamps.place(slot, h.x, h.z, (h.x - b.x) / l, (h.z - b.z) / l)
+      } else lamps.place(slot)
     })
-    lightGeo.attributes.position.needsUpdate = true
     bodyMesh.current.instanceMatrix.needsUpdate = true
     winMesh.current.instanceMatrix.needsUpdate = true
   })
@@ -520,26 +457,7 @@ export function Railway({ tracks }: { tracks: Tracks | null }) {
         frustumCulled={false}
         raycast={noRaycast}
       />
-      <points
-        ref={lightPts}
-        geometry={lightGeo}
-        material={mats.glow}
-        frustumCulled={false}
-        raycast={noRaycast}
-      />
-      {Array.from({ length: routes.length * PER_TRACK }, (_, i) => (
-        <group key={i} ref={(g) => void (lampGroups.current[i] = g)} visible={false}>
-          <mesh geometry={lampGeo} material={mats.lamp} position={[-0.9, 1.9, 0.15]} />
-          <mesh geometry={lampGeo} material={mats.lamp} position={[0.9, 1.9, 0.15]} />
-          <mesh
-            geometry={beamGeo}
-            material={mats.beam}
-            position={[0, 1.9, 0.4]}
-            frustumCulled={false}
-            raycast={noRaycast}
-          />
-        </group>
-      ))}
+      <Headlamps lamps={lamps} />
     </group>
   )
 }

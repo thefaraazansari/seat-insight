@@ -9,7 +9,6 @@ import {
   CanvasTexture,
   Color,
   CylinderGeometry,
-  IcosahedronGeometry,
   DoubleSide,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -22,6 +21,7 @@ import {
   Object3D,
   RepeatWrapping,
   Shape,
+  SphereGeometry,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
@@ -41,7 +41,7 @@ import {
 import { useModel } from './Models'
 import { useStadium } from '../../store/useStadium'
 import { TIMES } from '../../data/times'
-import { live } from './Environment'
+import { live, nightness } from './Environment'
 
 // every seat in a stand takes that stand's colour (the dot next to its name); the selected seat is bright yellow
 // (bright white for the yellow stand, so it still stands out)
@@ -126,21 +126,27 @@ function useSeat() {
 
 // Spectators sitting on booked seats (first-person view only).
 const bodyGeo = new CylinderGeometry(0.17, 0.21, 0.5, 5, 1, true).translate(0, 0.62, -0.06)
-const headGeo = new IcosahedronGeometry(0.12, 0).translate(0, 1.02, -0.06)
+const headGeo = new SphereGeometry(0.12, 8, 6).translate(0, 1.02, -0.06)
 const bodyMat = new MeshStandardMaterial({ roughness: 0.9 })
 const headMat = new MeshStandardMaterial({ roughness: 0.8 })
-const SHIRTS = [
-  '#1e56c8',
-  '#1e56c8',
-  '#2e6fe0',
-  '#1e56c8',
-  '#ffffff',
-  '#e8e8e8',
-  '#f2c230',
-  '#d63a3a',
-  '#222a3a',
-  '#2a9d5c',
-].map((c) => new Color(c))
+// a football crowd in the home colours
+const HOME = ['#c8102e', '#c8102e', '#c8102e', '#a50d26', '#ffffff', '#e8e8e8', '#222a3a']
+const SHIRTS = (
+  stadium.flag === 'de'
+    ? HOME
+    : [
+        '#1e56c8',
+        '#1e56c8',
+        '#2e6fe0',
+        '#1e56c8',
+        '#ffffff',
+        '#e8e8e8',
+        '#f2c230',
+        '#d63a3a',
+        '#222a3a',
+        '#2a9d5c',
+      ]
+).map((c) => new Color(c))
 const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#5c3a21'].map((c) => new Color(c))
 const hash = (n: number) => {
   let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b)
@@ -149,7 +155,7 @@ const hash = (n: number) => {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296
 }
 
-/** Row of small, well-spaced flags (the stadium's own country: India's tricolour or the Australian flag); `arc` is the strip length in metres. */
+/** Row of small, well-spaced flags (the stadium's own country: India, Australia or Germany); `arc` is the strip length in metres. */
 function flagTexture(arc: number) {
   const H = 256
   const STRIP_H = 2.8 // metres
@@ -518,6 +524,8 @@ function Crowd({ i, tier }: { i: number; tier: number }) {
   const sit = useModel(FANS[0], CROWD)
   const cheer = useModel(FANS[1], CROWD)
   const phone = useModel(FANS[2], CROWD)
+  // a goal is often along your own row: the people right beside you make way while you watch it
+  const clear = useStadium((st) => st.watching && stadium.flag === 'de') ? 4 : 0
   const meshes = useRef<(InstancedMesh | null)[]>([])
   const body = useRef<InstancedMesh>(null)
   const head = useRef<InstancedMesh>(null)
@@ -537,6 +545,7 @@ function Crowd({ i, tier }: { i: number; tier: number }) {
     for (const g of idx) {
       if (picked.stand === i && g === e) continue // nobody sits in your own seat
       const d = Math.hypot(set.x[g] - eye.x[e], set.y[g] - eye.y[e], set.z[g] - eye.z[e])
+      if (d < clear) continue
       if (d > NEAR) far.push(g)
       else {
         const h = hash(g * 17 + i)
@@ -544,7 +553,7 @@ function Crowd({ i, tier }: { i: number; tier: number }) {
       }
     }
     return { near, far }
-  }, [shown, picked, idx, i, set])
+  }, [shown, picked, idx, i, set, clear])
   useLayoutEffect(() => {
     if (!shown) return
     const o = new Object3D()
@@ -703,9 +712,14 @@ export function StandView({ i }: { i: number }) {
   const terrace = useMemo(() => buildTerrace(stand), [stand])
   const roof = useMemo(() => (stand.roof ? buildRoof(stand) : null), [stand])
   const rim = useMemo(() => (stand.roof ? buildRim(stand) : null), [stand])
-  const strips = useMemo(() => STRIPS.map((_, k) => buildStrip(stand, k)), [stand])
+  // the Allianz Arena has neither flags nor stand names painted round its tiers
+  const strips = useMemo(
+    () => (stadium.flag === 'de' ? [] : STRIPS.map((_, k) => buildStrip(stand, k))),
+    [stand],
+  )
   // strip 0 is the lower banner (between levels 1 and 2): the stand's name; strip 1 is the top banner: flags
   const labelMats = useMemo(() => {
+    if (stadium.flag === 'de') return []
     // length in metres of banner strip k along the stand, measured on the real curve
     const stripArc = (k: number) => {
       const d = (STRIPS[k] ?? STRIPS[0]).d - 0.1
@@ -788,7 +802,7 @@ export function StandView({ i }: { i: number }) {
       m.depthWrite = a.t > 0.5
     }
     for (const m of labelMats) m.opacity = a.t
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
+    const night = nightness()
     const sh = mats.seat.userData.sh
     if (sh) {
       // after dark the seats stay readable but softer: a little glow, slightly dimmer and duller

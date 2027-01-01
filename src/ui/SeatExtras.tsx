@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { seatEye } from '../stadiums/current'
+import { seatEye, stadium } from '../stadiums/current'
 import { watchSix } from '../stadiums/shared/six'
 import type { SeatRef } from '../store/useStadium'
 import { seatSummary } from './Booking'
@@ -7,7 +7,7 @@ import { seatFacts } from './seatFacts'
 import { PRIMARY, TINTED } from './styles'
 
 async function share(text: string) {
-  const data = { title: 'SightScreen', text, url: location.href }
+  const data = { title: 'SeatInsight', text, url: location.href }
   // the phone's share sheet where there is one, otherwise the clipboard
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     await navigator.share(data).catch((e) => {
@@ -19,7 +19,7 @@ async function share(text: string) {
   return 'Link copied'
 }
 
-/** Facts about the chosen seat, sharing a link to it, and a six hit towards it. */
+/** Facts about the chosen seat, sharing a link to it, and a six (or a goal) to watch from it. */
 export function SeatExtras({ seat }: { seat: SeatRef }) {
   const [copied, setCopied] = useState('')
   const facts = useMemo(
@@ -43,7 +43,7 @@ export function SeatExtras({ seat }: { seat: SeatRef }) {
       </dl>
       <div className="grid grid-cols-2 gap-2 md:w-36 md:grid-cols-1">
         <button type="button" className={PRIMARY} onClick={() => watchSix(seat.stand, seat.index)}>
-          Watch a six
+          {stadium.flag === 'de' ? 'Watch a goal' : 'Watch a six'}
         </button>
         <button
           type="button"

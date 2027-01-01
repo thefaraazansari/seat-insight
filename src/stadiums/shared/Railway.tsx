@@ -1,23 +1,13 @@
-import { noRaycast } from '../../shared/Models'
+import { noRaycast } from './Models'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import {
-  AdditiveBlending,
-  BufferGeometry,
-  Color,
-  DoubleSide,
-  Float32BufferAttribute,
-  Group,
-  InstancedMesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
-  Object3D,
-  PlaneGeometry,
-  PointsMaterial,
-  SphereGeometry,
-} from 'three'
-import { glowTexture, live } from '../../shared/Environment'
-import { useModel } from '../../shared/Models'
+import { Color, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D } from 'three'
+import { nightness } from './Environment'
+import { Headlamps, useHeadlamps } from './headlamps'
+import { useModel } from './Models'
+
+const LIT_WINDOW = new Color('#ffd9a0')
+const NIGHT_BODY = new Color('#5a6270')
 
 type Pt = [number, number]
 interface Line {
@@ -28,6 +18,8 @@ interface Line {
 const TRAINS = `${import.meta.env.BASE_URL}models/vehicles.glb`
 const CAR_L = 20
 const GAP = 1
+/** half the distance between a car's bogies */
+const BOGIE = CAR_L * 0.34
 const CARS = 6
 const TRAIN_L = CARS * (CAR_L + GAP)
 /** empty track between one pass of a train and the next */
@@ -62,21 +54,21 @@ function at(l: Line, s: number) {
 }
 
 /** Metro trains running along the real railway lines near the ground, always the same way. */
-export function Railway({ rails }: { rails: Pt[][] }) {
+export function Railway({ rails, perLine = 2 }: { rails: Pt[][]; perLine?: number }) {
   const lines = useMemo(() => rails.map(toLine), [rails])
-  // one train per line; neighbouring lines alternate the way the trains face, and they start at different points
+  // neighbouring lines alternate the way the trains face, and they start at different points
   const trains = useMemo(
     () =>
       lines.flatMap((l, li) =>
-        [0, 1].map((k) => ({
+        Array.from({ length: perLine }, (_, k) => ({
           l,
           flip: li % 2 === 1,
           speed: (28 + (li % 3) * 3) * 1.1,
-          // two trains per line, half a cycle apart
-          phase: (li * 0.37 + 0.2 + k * 0.5) * (l.len + TRAIN_L + GAP_LEN),
+          // evenly spaced round the cycle
+          phase: (li * 0.37 + 0.2 + k / perLine) * (l.len + TRAIN_L + GAP_LEN),
         })),
       ),
-    [lines],
+    [lines, perLine],
   )
   // a tunnel portal at both ends of every track: trains drive into it and come out of it, never fade in the open
   const portals = useMemo(
@@ -93,10 +85,6 @@ export function Railway({ rails }: { rails: Pt[][] }) {
       }),
     [lines],
   )
-  if (import.meta.env.DEV)
-    (window as unknown as { __trainLines: number[] }).__trainLines = lines.map((l) =>
-      Math.round(l.len),
-    )
   const N = trains.length * CARS
   const body = useRef<InstancedMesh>(null)
   const win = useRef<InstancedMesh>(null)
@@ -108,41 +96,10 @@ export function Railway({ rails }: { rails: Pt[][] }) {
     () => ({
       b: new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 }),
       w: new MeshBasicMaterial({ color: '#2b3340' }),
-      lamp: new MeshBasicMaterial({ color: '#7d828c' }),
-      beam: new MeshBasicMaterial({
-        map: glowTexture,
-        color: '#fff1c2',
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        side: DoubleSide,
-      }),
-      glow: new PointsMaterial({
-        map: glowTexture,
-        size: 4,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        color: '#fff3c8',
-      }),
     }),
     [],
   )
-  // headlamps: two lenses, a soft pool of light ahead on the track and a glow point per lamp, at night only
-  const lampGroups = useRef<(Group | null)[]>([])
-  const lampGeo = useMemo(() => new SphereGeometry(0.28, 8, 6), [])
-  const beamGeo = useMemo(
-    () => new PlaneGeometry(9, 34).rotateX(-Math.PI / 2).translate(0, -1.7, 17),
-    [],
-  )
-  const lightGeo = useMemo(() => {
-    const g = new BufferGeometry()
-    // every slot starts far below the ground: unused slots left at (0,0,0) showed as a white glow in the middle of the pitch
-    g.setAttribute('position', new Float32BufferAttribute(new Float32Array(6 * 16).fill(-50), 3))
-    return g
-  }, [])
+  const lamps = useHeadlamps(trains.length)
   useLayoutEffect(() => {
     const c = new Color('#e6ebf1')
     for (let i = 0; i < N; i++) body.current?.setColorAt(i, c)
@@ -150,21 +107,21 @@ export function Railway({ rails }: { rails: Pt[][] }) {
   const o = useMemo(() => new Object3D(), [])
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
-    mats.w.color.set('#2b3340').lerp(new Color('#ffd9a0'), night)
-    mats.b.color.set('#e6ebf1').lerp(new Color('#5a6270'), night * 0.6)
-    mats.lamp.color.set('#7d828c').lerp(new Color('#fff6d6'), night)
-    mats.beam.opacity = night * 0.55
-    mats.glow.opacity = night
+    const night = nightness()
+    mats.w.color.set('#2b3340').lerp(LIT_WINDOW, night)
+    mats.b.color.set('#e6ebf1').lerp(NIGHT_BODY, night * 0.6)
+    lamps.light()
     trains.forEach((tr, ti) => {
       // each train keeps going one way along its track, then comes round again after a long gap (so they are rare)
       const head = (tr.phase + tr.speed * t) % (tr.l.len + TRAIN_L + GAP_LEN)
       for (let k = 0; k < CARS; k++) {
         const along = head - k * (CAR_L + GAP) - CAR_L / 2
         const s = tr.flip ? tr.l.len - along : along
-        const p = at(tr.l, s)
-        o.position.set(p.x, 0.15, p.z)
-        o.rotation.set(0, Math.atan2(p.hx, p.hz) + (tr.flip ? Math.PI : 0), 0)
+        // each car rides on two bogies, so it eases round a bend instead of snapping to each segment's heading
+        const f = at(tr.l, s + BOGIE)
+        const r = at(tr.l, s - BOGIE)
+        o.position.set((f.x + r.x) / 2, 0.15, (f.z + r.z) / 2)
+        o.rotation.set(0, Math.atan2(f.x - r.x, f.z - r.z) + (tr.flip ? Math.PI : 0), 0)
         // a car is only hidden once it is wholly inside the tunnel portal at the end of the track
         o.scale.setScalar(along < -(CAR_L + 3) || along > tr.l.len + CAR_L + 3 ? 0 : 1)
         o.updateMatrix()
@@ -172,33 +129,12 @@ export function Railway({ rails }: { rails: Pt[][] }) {
         win.current?.setMatrixAt(ti * CARS + k, o.matrix)
       }
       // headlamps on the front of the leading car, only while the train is on its track
-      const g = lampGroups.current[ti]
-      const lp = lightGeo.attributes.position.array as Float32Array
-      if (g && head > 2 && head < tr.l.len - 2) {
-        const sf = tr.flip ? tr.l.len - head : head
-        const p = at(tr.l, sf)
-        const hx = tr.flip ? -p.hx : p.hx
-        const hz = tr.flip ? -p.hz : p.hz
-        g.visible = true
-        g.position.set(p.x, 0.2, p.z)
-        g.rotation.y = Math.atan2(hx, hz)
-        lp.set(
-          [
-            p.x - hz * 0.9 + hx * 0.4,
-            2.1,
-            p.z + hx * 0.9 + hz * 0.4,
-            p.x + hz * 0.9 + hx * 0.4,
-            2.1,
-            p.z - hx * 0.9 + hz * 0.4,
-          ],
-          ti * 6,
-        )
-      } else {
-        if (g) g.visible = false
-        lp.set([0, -50, 0, 0, -50, 0], ti * 6)
-      }
+      if (head > 2 && head < tr.l.len - 2) {
+        const p = at(tr.l, tr.flip ? tr.l.len - head : head)
+        const way = tr.flip ? -1 : 1
+        lamps.place(ti, p.x, p.z, way * p.hx, way * p.hz)
+      } else lamps.place(ti)
     })
-    lightGeo.attributes.position.needsUpdate = true
     if (body.current) body.current.instanceMatrix.needsUpdate = true
     if (win.current) win.current.instanceMatrix.needsUpdate = true
   })
@@ -217,7 +153,7 @@ export function Railway({ rails }: { rails: Pt[][] }) {
         frustumCulled={false}
         raycast={noRaycast}
       />
-      <points geometry={lightGeo} material={mats.glow} frustumCulled={false} raycast={noRaycast} />
+      <Headlamps lamps={lamps} />
       {portals.map((p, i) => (
         <group key={`p${i}`} position={[p.x, 0, p.z]} rotation-y={Math.atan2(p.hx, p.hz)}>
           {[-1, 1].map((s) => (
@@ -235,19 +171,6 @@ export function Railway({ rails }: { rails: Pt[][] }) {
             <planeGeometry args={[6.2, 6.4]} />
             <meshBasicMaterial color="#07080c" />
           </mesh>
-        </group>
-      ))}
-      {trains.map((_, i) => (
-        <group key={i} ref={(g) => void (lampGroups.current[i] = g)} visible={false}>
-          <mesh geometry={lampGeo} material={mats.lamp} position={[-0.9, 1.9, 0.15]} />
-          <mesh geometry={lampGeo} material={mats.lamp} position={[0.9, 1.9, 0.15]} />
-          <mesh
-            geometry={beamGeo}
-            material={mats.beam}
-            position={[0, 1.9, 0.4]}
-            frustumCulled={false}
-            raycast={noRaycast}
-          />
         </group>
       ))}
     </group>

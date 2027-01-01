@@ -306,5 +306,150 @@
     "cameraZoom": 1.1,
     "shortName": "MCG",
     "numberLocale": "en-AU"
+  },
+  "allianz-arena-munich": {
+    "slug": "allianz-arena-munich",
+    "name": "Allianz Arena",
+    "folder": "allianz-arena-munich",
+    "city": "Munich",
+    "flag": "de",
+    "numberLocale": "en-US",
+    "listOrder": ["Nordkurve", "East Stand", "Südkurve", "West Stand"],
+    "tickets": [
+      {
+        "name": "FC Bayern",
+        "url": "https://fcbayern.com/en/tickets",
+        "icon": "https://www.google.com/s2/favicons?domain=fcbayern.com&sz=128",
+        "zoom": 1
+      },
+      {
+        "name": "Allianz Arena",
+        "url": "https://allianz-arena.com/en",
+        "icon": "https://www.google.com/s2/favicons?domain=allianz-arena.com&sz=128",
+        "zoom": 1
+      },
+      {
+        "name": "Eventim",
+        "url": "https://www.eventim.de/en/",
+        "icon": "https://www.google.com/s2/favicons?domain=eventim.de&sz=128",
+        "zoom": 1
+      }
+    ],
+    "cameraZoom": 1.2,
+    "heading": -15.5,
+    "capacity": 75024,
+    "field": {
+      "a": 42,
+      "b": 61,
+      "radii": [
+        42.0, 42.2, 42.6, 43.5, 44.7, 46.3, 48.5, 51.3, 54.8, 59.4, 63.8, 66.3, 67.2, 66.8, 64.9,
+        63.2, 61.9, 61.2, 61.0, 61.2, 61.9, 63.2, 64.9, 66.8, 67.2, 66.3, 63.8, 59.4, 54.8, 51.3,
+        48.5, 46.3, 44.7, 43.5, 42.6, 42.2, 42.0, 42.2, 42.6, 43.5, 44.7, 46.3, 48.5, 51.3, 54.8,
+        59.4, 63.8, 66.3, 67.2, 66.8, 64.9, 63.2, 61.9, 61.2, 61.0, 61.2, 61.9, 63.2, 64.9, 66.8,
+        67.2, 66.3, 63.8, 59.4, 54.8, 51.3, 48.5, 46.3, 44.7, 43.5, 42.6, 42.2
+      ],
+      "pitchBearing": 0
+    },
+    "towers": [
+      {
+        "x": -68,
+        "z": -88,
+        "h": 44,
+        "style": "roof"
+      },
+      {
+        "x": -68,
+        "z": 88,
+        "h": 44,
+        "style": "roof"
+      },
+      {
+        "x": 68,
+        "z": -88,
+        "h": 44,
+        "style": "roof"
+      },
+      {
+        "x": 68,
+        "z": 88,
+        "h": 44,
+        "style": "roof"
+      }
+    ],
+    "standGapDeg": 0,
+    "levels": [
+      {
+        "name": "Lower Tier",
+        "rows": 24,
+        "rise": 0.42,
+        "seatColor": "#b81530"
+      },
+      {
+        "name": "Middle Tier",
+        "rows": 15,
+        "rise": 0.5,
+        "seatColor": "#9aa0aa"
+      },
+      {
+        "name": "Upper Tier",
+        "rows": 27,
+        "rise": 0.6,
+        "seatColor": "#b81530"
+      }
+    ],
+    "stands": [
+      {
+        "name": "East Stand",
+        "fromDeg": -50,
+        "toDeg": 50,
+        "color": "#b9bec6",
+        "firstBlock": 0,
+        "numbers": [118, 226, 324],
+        "blocks": 8,
+        "booked": 0.75,
+        "roof": true,
+        "roofReach": 36,
+        "masts": false
+      },
+      {
+        "name": "Südkurve",
+        "fromDeg": 50,
+        "toDeg": 130,
+        "color": "#c8102e",
+        "firstBlock": 0,
+        "numbers": [108, 215, 308],
+        "blocks": 10,
+        "booked": 0.9,
+        "roof": true,
+        "roofReach": 36,
+        "masts": false
+      },
+      {
+        "name": "West Stand",
+        "fromDeg": 130,
+        "toDeg": 230,
+        "color": "#a7adb8",
+        "firstBlock": 0,
+        "numbers": [101, 208, 301],
+        "blocks": 7,
+        "booked": 0.7,
+        "roof": true,
+        "roofReach": 36,
+        "masts": false
+      },
+      {
+        "name": "Nordkurve",
+        "fromDeg": 230,
+        "toDeg": 310,
+        "color": "#d63048",
+        "firstBlock": 0,
+        "numbers": [126, 236, 332],
+        "blocks": 10,
+        "booked": 0.8,
+        "roof": true,
+        "roofReach": 36,
+        "masts": false
+      }
+    ]
   }
 }

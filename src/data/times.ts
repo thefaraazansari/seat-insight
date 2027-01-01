@@ -23,7 +23,7 @@ export interface TimePreset {
 
 export const TIMES: Record<TimeOfDay, TimePreset> = {
   day: {
-    label: 'Day',
+    label: 'Afternoon',
     skyTop: '#2f80d8',
     horizon: '#cfe6fb',
     sunDir: [0.45, 0.8, 0.35],

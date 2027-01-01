@@ -2,36 +2,62 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import type CC from 'camera-controls'
 import { useMemo, useRef } from 'react'
-import { type Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three'
+import {
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+  Quaternion,
+  SphereGeometry,
+  Vector3,
+} from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { applaud } from '../../sound/engine'
 import { useStadium } from '../../store/useStadium'
 import { A, B, PITCH_BEARING } from '../current'
 import { PlayerShadows } from './PlayerShadows'
 import { six } from './six'
+import { cloth, jointsOf, mat, SHIN, THIGH } from './figures'
 
 /**
  * People in the middle: the fielding side (yellow kit), two batsmen (medium blue kit), two umpires (black).
- * Jointed models from scripts/blender/models.py, posed here. One delivery plays in a loop: run up, bowl, hit, and
+ * The skinned cricketer of scripts/blender/models.py, dressed for each role and posed here. One delivery plays in a loop: run up, bowl, hit, and
  * then the ball is fielded, caught, or goes for four or six.
  * Note: these people face +z, so the joints named L (at -x) are on their right-hand side.
  */
-const THIGH = 0.46
-const SHIN = 0.42
 const SCALE = 1.3 // a little larger than life so they read from the overview camera
 const YELLOW = '#f2c200'
 const BLUE = '#2f6fd6'
 const BLACK = '#17171a'
 const FILE = `${import.meta.env.BASE_URL}models/players.glb`
 useGLTF.preload(FILE, false, false)
-
-const mats: Record<string, MeshStandardMaterial> = {}
-const mat = (c: string) =>
-  (mats[c] ??= new MeshStandardMaterial({ color: c, roughness: 0.8, vertexColors: true }))
+const HAIR = ['#2b1d12', '#5a3b1c', '#15110e']
+const SKIN = ['#d9a06b', '#c68a5c', '#a86f45', '#8a5636', '#e8b78e']
+// the bat: a rounded blade under a wrapped handle
+const BLADE = new RoundedBoxGeometry(0.11, 0.6, 0.045, 2, 0.018)
+const GRIP = new CylinderGeometry(0.022, 0.019, 0.28, 10).translate(0, -0.01, 0)
+const WILLOW = new MeshStandardMaterial({ color: '#e0bd7a', roughness: 0.5 })
+const RUBBER = new MeshStandardMaterial({ color: '#2a2a2a', roughness: 0.8 })
+const HELD = new SphereGeometry(0.063, 12, 10)
+/** What each role puts on, of the pieces in the model. */
+const GEAR = ['cap', 'brim', 'helmet', 'grille', 'padL', 'padR', 'gloveL', 'gloveR']
 // no vertexColors: the sphere has no baked shading, and would draw black
 const BALL = new MeshStandardMaterial({ color: '#f4f4f2', roughness: 0.8 })
 
 type Role = 'fielder' | 'keeper' | 'bowler' | 'striker' | 'nonstriker' | 'umpire'
 type Spot = [number, number]
+
+const PADDED = ['padL', 'padR', 'gloveL', 'gloveR']
+const WEARS: Record<Role, string[]> = {
+  fielder: ['cap'],
+  bowler: [],
+  keeper: ['cap', ...PADDED],
+  striker: ['helmet', 'grille', ...PADDED],
+  nonstriker: ['helmet', 'grille', ...PADDED],
+  umpire: ['cap', 'brim'],
+}
 
 /** Joint angles in radians: thighs and arms swing forward, knees and elbows bend. */
 interface Pose {
@@ -51,7 +77,7 @@ interface Pose {
   cup: number
 }
 
-const CUP = 0.3 // arms roll inwards so the hands meet
+const CUP = 0.24 // arms roll inwards so the hands meet
 
 const stance = (lean: number, thigh: number, knee: number, arm: number, fore: number): Pose => ({
   lean,
@@ -210,7 +236,7 @@ function hands(i: number, how: keyof typeof TAKE): [number, number, number] {
     reach * (0.3 * Math.cos(upper) + 0.29 * Math.cos(fore))
   return [
     x + Math.sin(yaw) * forward * SCALE,
-    0.04 + up * SCALE,
+    0.11 + up * SCALE,
     z + Math.cos(yaw) * forward * SCALE,
   ]
 }
@@ -406,42 +432,62 @@ function Person({
 }: PersonProps) {
   const yaw = Math.atan2(look[0] - home[0], look[1] - home[1]) // local +z faces the look point
   const { scene } = useGLTF(FILE, false, false)
-  const { model, joint } = useMemo(() => {
-    const model = scene.getObjectByName(role)!.clone()
+  // tells one player from the next: skin, hair and height
+  const who = index >= 0 ? index : 9 + Math.abs(Math.round(home[0] + home[1]))
+  const size = SCALE * (0.97 + (who % 4) * 0.02)
+  const { model, joint, bat, held } = useMemo(() => {
+    const model = clone(scene.getObjectByName('cricketer')!) // a copy with its own skeleton
     model.userData.person = true // PlayerShadows finds the players by this
-    const colors: Record<string, string> = { kit, trousers, hat }
+    for (const name of GEAR)
+      if (!WEARS[role].includes(name))
+        model.getObjectByName(`cricketer_${name}`)?.removeFromParent()
+    const skin = mat(SKIN[(who * 3) % SKIN.length])
+    const wear: Record<string, MeshStandardMaterial> = {
+      kit: cloth(kit),
+      trousers: cloth(trousers),
+      trim: cloth(role === 'umpire' ? '#f2f2f2' : kit === YELLOW ? '#0d5c3a' : '#ff9933'),
+      hat: mat(hat),
+      skin,
+      hair: mat(HAIR[who % HAIR.length]),
+      boot: mat(role === 'umpire' ? '#16161b' : '#f4f4f2'),
+    }
     model.traverse((o) => {
-      const part = o.name.split('_').pop()!
-      if ((o as Mesh).isMesh && colors[part]) (o as Mesh).material = mat(colors[part])
+      if (!(o as Mesh).isMesh) return
+      const mesh = o as Mesh
+      // the pieces are told apart by the names of their materials
+      const part = (mesh.material as MeshStandardMaterial).name
+      if (wear[part]) mesh.material = wear[part]
     })
-    const joint = (name: string) => model.getObjectByName(`${role}_${name}`) as Object3D
-    // the batter on strike holds the bat in both hands, so it hangs from the upper body, not from one of them
-    if (role === 'striker') joint('torso').add(joint('bat'))
-    return { model, joint }
-  }, [scene, role, kit, hat, trousers])
-  const bones = useMemo(
-    () => ({
-      hips: joint('hips'),
-      torso: joint('torso'),
-      head: joint('head'),
-      bat: model.getObjectByName(`${role}_bat`),
-      held:
-        model.getObjectByName(`${role}_foreL_ball`) ?? model.getObjectByName(`${role}_foreR_ball`),
-      legs: (['L', 'R'] as const).map((s) => [
-        joint(`thigh${s}`),
-        joint(`shin${s}`),
-        joint(`foot${s}`),
-      ]),
-      arms: (['L', 'R'] as const).map((s) => [joint(`arm${s}`), joint(`fore${s}`)]),
-    }),
-    [model, joint, role],
-  )
+    const joint = (name: string) => model.getObjectByName(`cricketer_${name}`) as Object3D
+    let bat: Group | undefined
+    if (role === 'striker' || role === 'nonstriker') {
+      bat = new Group()
+      const blade = new Mesh(BLADE, WILLOW)
+      blade.position.y = -0.45
+      bat.add(blade, new Mesh(GRIP, RUBBER))
+      // on strike both hands hold it, so it hangs from the upper body; else it stays in one hand
+      if (role === 'striker') joint('torso').add(bat)
+      else {
+        bat.position.set(0, -0.29, 0)
+        joint('foreR').add(bat)
+      }
+    }
+    let held: Mesh | undefined
+    if (role === 'bowler') {
+      // the joint named L is on the right-hand side of someone facing +z
+      held = new Mesh(HELD, BALL)
+      held.position.set(0, -0.35, 0.02)
+      joint('foreL').add(held)
+    }
+    return { model, joint, bat, held }
+  }, [scene, role, kit, hat, trousers, who])
+  const bones = useMemo(() => jointsOf(joint), [joint])
   const seed = home[0] * 7 + home[1]
   useFrame(({ clock }) => {
     const time = clock.elapsedTime + six.offset
     const t = time % LOOP
     const { p, x, z, turn } = act(role, t, Math.floor(time / LOOP), home, index)
-    model.position.set(x, 0.04, z)
+    model.position.set(x, 0.04 + 0.056 * size, z) // the boot's sole is 0.056 below the ankle
     model.rotation.y = yaw + turn
     let height = 0
     for (const [i, [thigh, shin, foot]] of bones.legs.entries()) {
@@ -466,16 +512,11 @@ function Person({
     // feet apart for the batter
     if (role === 'striker')
       for (const [i, [thigh]] of bones.legs.entries()) thigh.rotation.z = i ? 0.13 : -0.13
-    if (role === 'striker') grip(t, bones.bat!, bones.arms)
-    else if (bones.bat) bones.bat.rotation.set(p.bat, 0, 0)
-    if (bones.held) {
-      bones.held.visible = t < RELEASE || t > 7.1
-      // 10% smaller, about its own centre (0, -0.36, 0.02) in the forearm
-      bones.held.scale.setScalar(0.9)
-      bones.held.position.set(0, -0.036, 0.002)
-    }
+    if (role === 'striker') grip(t, bat!, bones.arms)
+    else if (bat) bat.rotation.set(p.bat, 0, 0)
+    if (held) held.visible = t < RELEASE || t > 7.1
   })
-  return <primitive object={model} scale={SCALE} />
+  return <primitive object={model} scale={size} />
 }
 
 export function Players() {

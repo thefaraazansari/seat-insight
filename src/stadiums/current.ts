@@ -1,4 +1,4 @@
-import { stadiums, stadiumSlug, stadiumSlugs } from './catalog'
+import { stadiums, stadiumSlug } from './catalog'
 import { createLayout } from './createLayout'
 
 /**
@@ -6,7 +6,6 @@ import { createLayout } from './createLayout'
  * code in its own folder (Scene.tsx, surroundings/, scripts/), named by `folder` in the JSON.
  * Layout is built here, once, so the rest of the app can use these exports as plain values.
  */
-export { stadiums, stadiumSlugs }
 export { stadiumSlug }
 export const stadium = stadiums[stadiumSlug]
 
@@ -18,13 +17,10 @@ const maps = import.meta.glob('./*/data/osm.json')
 export type { RowInfo, SeatSet, Stand } from './createLayout'
 export const {
   SLUG,
-  STADIUM_NAME,
   A,
   B,
-  DEPTH,
   STANDS,
   TIER_NAMES,
-  SEAT_COLORS,
   levelsOf,
   PROFILE,
   STRIPS,
@@ -36,7 +32,6 @@ export const {
   buildRoof,
   buildRim,
   buildMasts,
-  CAPACITY,
   SEATS,
   seatLabel,
   seatEye,
@@ -47,7 +42,6 @@ export const {
   levelAnchor,
   blockName,
   PITCH_BEARING,
-  FIELD_RADII,
   ptOnStand,
   outerRadiusAt,
   TOWERS,

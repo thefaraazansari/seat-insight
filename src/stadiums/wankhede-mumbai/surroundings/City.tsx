@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   BufferGeometry,
   Color,
@@ -16,23 +16,25 @@ import {
   hash1,
   LAMP_SPACING,
   lampGeometry,
-  night,
   OW_W,
   ribbon,
+  roadGeometry,
   roadMaterial,
   StreetLamps,
   toShape,
-  useCityReady,
+  useOsm,
 } from '../../shared/city'
 import { A, OUTER } from '../../current'
 import { Birds, Fireworks, Gates } from '../../shared/Extras'
 import { surface } from '../../shared/surface'
-import { live } from '../../shared/Environment'
+import { live, nightness } from '../../shared/Environment'
 import { distToChain, coastChain, pushedOut, seawardNormals } from './coast'
 import { Marine, PUSH } from './Marine'
 import { makeTracks, Railway } from './Railway'
 import { fillerBuildings, isInfillPark } from './fill'
 import { Traffic, type Piece } from '../../shared/Traffic'
+
+const SEA = new Color('#1d5d8f')
 
 // OpenStreetMap-derived scene (see scripts/build_osm.py): buildings, roads, parks, sea.
 interface Osm {
@@ -117,11 +119,7 @@ function trimToForecourt(p: number[], r0: number): number[] | null {
 }
 
 export function City() {
-  const [osm, setOsm] = useState<Osm | null>(null)
-  useEffect(() => {
-    void import('../data/osm.json').then((m) => setOsm(m.default as Osm))
-  }, [])
-  useCityReady(osm)
+  const osm = useOsm<Osm>(() => import('../data/osm.json'))
 
   const geo = useMemo(() => {
     if (!osm) return null
@@ -266,14 +264,7 @@ export function City() {
         wA,
       )
     }
-    const roads = new BufferGeometry()
-    roads.setAttribute('position', new Float32BufferAttribute(pos, 3))
-    roads.setAttribute('color', new Float32BufferAttribute(col, 3))
-    roads.setAttribute('rlit', new Float32BufferAttribute(litA, 1))
-    roads.setAttribute('rs', new Float32BufferAttribute(sA, 1))
-    roads.setAttribute('ru', new Float32BufferAttribute(uA, 1))
-    roads.setAttribute('rw', new Float32BufferAttribute(wA, 1))
-    roads.computeVertexNormals()
+    const roads = roadGeometry(pos, col, litA, sA, uA, wA)
 
     const parks = mergeGeometries(
       osm.g
@@ -315,7 +306,7 @@ export function City() {
     // lamps stand closer along the sea front
     const lampGeo = lampGeometry(pieces, (r) => (r.m ? 18 : LAMP_SPACING[r.c]))
     const out = pushedOut(coast, seawardNormals(coast), PUSH)
-    const seaPoly = out.flatMap((q) => q).concat(osm.s.slice(-4))
+    const seaPoly = out.flat().concat(osm.s.slice(-4))
     const sea = new ShapeGeometry(toShape(seaPoly)).rotateX(-Math.PI / 2)
     return { buildings, roads, parks, sea, fields, strips, lampGeo, pieces, coast, tracks }
   }, [osm])
@@ -370,13 +361,13 @@ export function City() {
   }, [])
 
   useFrame(() => {
-    const n = night()
+    const n = nightness()
     mats.s.emissiveIntensity = 0.38 * (1 - n * 0.8)
     const sh = mats.b.userData.sh
     if (sh) sh.uniforms.uNight.value = n
     const rsh = mats.r.userData.sh
     if (rsh) rsh.uniforms.uNight.value = n
-    mats.s.color.copy(live.horizon).lerp(new Color('#1d5d8f'), 0.82)
+    mats.s.color.copy(live.horizon).lerp(SEA, 0.82)
   })
 
   const mode = useStadium((s) => s.mode)

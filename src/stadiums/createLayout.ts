@@ -19,13 +19,15 @@ export interface StadiumData {
   /** Folder under src/stadiums holding this stadium's data/ and scene code. */
   folder: string
   city: string
-  /** Flag shown on the opening veil ('in' or 'au'). */
-  flag: 'in' | 'au'
+  /** Flag shown on the opening veil; 'de' also marks a football ground. */
+  flag: 'in' | 'au' | 'de'
   /** Order of the stands in the card list, by name; any stand left out goes last. */
   listOrder: string[]
   tickets: { name: string; url: string; icon: string; zoom: number }[]
   /** How much closer than the base view the camera rests on the overview. */
   cameraZoom: number
+  /** Degrees the opening view is turned from the layout's -z, to face true north where the pitch lies askew. */
+  heading?: number
   capacity: number
   field: {
     a: number
@@ -36,7 +38,7 @@ export interface StadiumData {
     pitchBearing?: number
   }
   /** Floodlight masts as x, z (metres from the field centre) and height; omit to use the default ring of six towers. */
-  towers?: { x: number; z: number; h: number; style?: 'white' }[]
+  towers?: { x: number; z: number; h: number; style?: 'white' | 'roof' }[]
   standGapDeg: number
   levels: { name: string; rows: number; rise: number; seatColor: string }[]
   stands: {
@@ -45,6 +47,8 @@ export interface StadiumData {
     toDeg: number
     color: string
     firstBlock: number
+    /** Numbered blocks instead of letters: each floor's first number, counting down the stand's arc. */
+    numbers?: number[]
     blocks: number
     booked: number
     roof?: boolean
@@ -67,6 +71,7 @@ export interface Stand {
   color: string
   /** Offset of this stand's first block letter (A = 0). Ticketing sites letter blocks per stand, e.g. Vijay Merchant F–L. */
   firstBlock: number
+  numbers?: number[]
   booked: number
   blocks: number
   roof?: boolean
@@ -104,7 +109,6 @@ export interface SeatSet {
 /** Builds all the seating geometry and seat data of a stadium from its stadium.json. Shared by every stadium. */
 export function createLayout(data: StadiumData) {
   const SLUG = data.slug
-  const STADIUM_NAME = data.name
   /** Playing field semi-axes (m), fitted to the stadium's mapped outline. */
   const A = data.field.a
   const B = data.field.b
@@ -124,7 +128,6 @@ export function createLayout(data: StadiumData) {
 
   const TIER_NAMES = data.levels.map((l) => l.name)
   /** Neutral moulded-plastic seat colours used in first-person view (no availability colours). */
-  const SEAT_COLORS = data.levels.map((l) => l.seatColor)
   const LEVELS = data.levels.map((_, i) => i)
   const levelsOf = (_: Stand): number[] => LEVELS
 
@@ -578,16 +581,13 @@ export function createLayout(data: StadiumData) {
     return { rows, plan }
   }
 
-  /** Official capacity of the stadium. */
-  const CAPACITY = data.capacity
-
   // The seats drawn are exactly the official capacity, shared between stands (and rows, and blocks) in proportion to their size.
   const RAW = STANDS.map(rawPlan)
   const STAND_TOTALS = data.stands.every((st) => st.seats)
     ? data.stands.map((st) => st.seats as number)
     : apportion(
         RAW.map((r) => r.plan.flat().reduce((a, b) => a + b, 0)),
-        CAPACITY,
+        data.capacity, // official capacity
       )
   const PLANS = RAW.map((r, i) => {
     const flat = apportion(r.plan.flat(), STAND_TOTALS[i])
@@ -659,7 +659,7 @@ export function createLayout(data: StadiumData) {
     const s = SEATS[stand]
     return {
       tier: TIER_NAMES[s.tier[i]],
-      block: blockName(s.block[i], stand),
+      block: blockName(s.block[i], stand, s.tier[i]),
       row: s.row[i] + 1,
       num: s.num[i],
       booked: s.status[i] === 1,
@@ -792,18 +792,19 @@ export function createLayout(data: StadiumData) {
     return [x, low.y + 0.6, z]
   }
 
-  const blockName = (b: number, standId: number) =>
-    String.fromCharCode(65 + STANDS[standId].firstBlock + b)
+  const blockName = (b: number, standId: number, tier: number) => {
+    const { numbers, blocks, firstBlock } = STANDS[standId]
+    return numbers
+      ? String(numbers[tier] + blocks - 1 - b)
+      : String.fromCharCode(65 + firstBlock + b)
+  }
 
   const api = {
     SLUG,
-    STADIUM_NAME,
     A,
     B,
-    DEPTH,
     STANDS,
     TIER_NAMES,
-    SEAT_COLORS,
     levelsOf,
     PROFILE,
     STRIPS,
@@ -815,7 +816,6 @@ export function createLayout(data: StadiumData) {
     buildRoof,
     buildRim,
     buildMasts,
-    CAPACITY,
     SEATS,
     seatLabel,
     seatEye,
@@ -826,7 +826,6 @@ export function createLayout(data: StadiumData) {
     levelAnchor,
     blockName,
     PITCH_BEARING: data.field.pitchBearing ?? 0,
-    FIELD_RADII: data.field.radii,
     ptOnStand,
     /**
      * How far from the field centre the built-up edge reaches at angle t: the boundary plus the depth of whichever
@@ -849,6 +848,7 @@ export function createLayout(data: StadiumData) {
   // floodlight towers stand clear of the stands: pushed out to at least 12 m beyond the built-up edge
   if (api.TOWERS)
     api.TOWERS = api.TOWERS.map((t) => {
+      if (t.style === 'roof') return t // lamps fixed under the roof stay where they are
       const a = Math.atan2(t.z, t.x)
       const need = api.outerRadiusAt(a) + 12
       const r = Math.hypot(t.x, t.z)

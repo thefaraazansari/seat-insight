@@ -118,6 +118,9 @@ function useSkyLight(p: TimePreset) {
   }, [gl, scene, p])
 }
 
+/** How far into the night it is, 0 by day to 1 once the floodlights are up. */
+export const nightness = () => Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
+
 const starPositions = (() => {
   const a = new Float32Array(900 * 3)
   for (let i = 0; i < 900; i++) {
@@ -144,18 +147,19 @@ export const glowTexture = (() => {
 })()
 
 /** Floodlight masts: the stadium's own list when it has one, else a ring of six towers around the bowl. */
-export const TOWERS: { x: number; z: number; h: number; style?: 'white'; rotY: number }[] = (
-  STADIUM_TOWERS ??
-  [30, 90, 150, 210, 270, 330].map((deg) => {
-    const t = (deg * Math.PI) / 180
-    return {
-      x: (A + 42) * Math.cos(t),
-      z: (B + 42) * Math.sin(t),
-      h: 46,
-      style: undefined as 'white' | undefined,
-    }
-  })
-).map((t) => ({ ...t, rotY: Math.atan2(-t.x, -t.z) }))
+export const TOWERS: { x: number; z: number; h: number; style?: 'white' | 'roof'; rotY: number }[] =
+  (
+    STADIUM_TOWERS ??
+    [30, 90, 150, 210, 270, 330].map((deg) => {
+      const t = (deg * Math.PI) / 180
+      return {
+        x: (A + 42) * Math.cos(t),
+        z: (B + 42) * Math.sin(t),
+        h: 46,
+        style: undefined as 'white' | 'roof' | undefined,
+      }
+    })
+  ).map((t) => ({ ...t, rotY: Math.atan2(-t.x, -t.z) }))
 
 const lampPanelTex = (() => {
   const c = document.createElement('canvas')
@@ -280,7 +284,7 @@ export function Environment() {
       </points>
       <hemisphereLight ref={hemi} />
       <directionalLight ref={sun} />
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.2} material={ground}>
+      <mesh renderOrder={-0.9} rotation-x={-Math.PI / 2} position-y={-0.2} material={ground}>
         <circleGeometry args={[4500, 48]} />
       </mesh>
       <Floodlights />
@@ -364,59 +368,61 @@ function Floodlights() {
     <>
       {TOWERS.map((t, i) => (
         <group key={i} position={[t.x, 0, t.z]} rotation-y={t.rotY}>
-          <group scale={[1, t.h, 1]} visible={!hide}>
-            {mast.map((p) => (
-              <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
-            ))}
-          </group>
-          {t.style === 'white' ? (
-            // tall white pole carrying one big square bank of lamps, tilted slightly down towards the ground
-            <group position={[0, t.h + 5, 0]} rotation-x={0.12} visible={!hide}>
-              <group position-z={0.2}>
-                {headWhite.map((p) => (
-                  <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
-                ))}
-              </group>
-              <mesh
-                position={[0, 0, 0.3]}
-                material={[casing, casing, casing, casing, lamps, casing]}
-              >
-                <boxGeometry args={[13.6, 13.2, 0.6]} />
-              </mesh>
+          <group visible={t.style !== 'roof'}>
+            <group scale={[1, t.h, 1]} visible={!hide}>
+              {mast.map((p) => (
+                <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
+              ))}
             </group>
-          ) : (
-            <group position-y={t.h + 2} visible={!hide}>
-              <group position-z={0.2}>
-                {headBank.map((p) => (
-                  <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
-                ))}
+            {t.style === 'white' ? (
+              // tall white pole carrying one big square bank of lamps, tilted slightly down towards the ground
+              <group position={[0, t.h + 5, 0]} rotation-x={0.12} visible={!hide}>
+                <group position-z={0.2}>
+                  {headWhite.map((p) => (
+                    <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
+                  ))}
+                </group>
+                <mesh
+                  position={[0, 0, 0.3]}
+                  material={[casing, casing, casing, casing, lamps, casing]}
+                >
+                  <boxGeometry args={[13.6, 13.2, 0.6]} />
+                </mesh>
               </group>
-              <mesh position-z={0.4} material={faces}>
-                <boxGeometry args={[11, 6, 1]} />
-              </mesh>
-            </group>
-          )}
-          {/* glow is a one-sided plane facing the stadium, so nothing shines out of the back */}
-          <mesh position={[0, t.h + (t.style === 'white' ? 5 : 2), 1.6]} visible={!hide}>
-            <planeGeometry args={[38, 38]} />
-            <meshBasicMaterial
-              ref={(m) => void (glows.current[i] = m)}
-              map={glowTexture}
-              blending={AdditiveBlending}
-              transparent
-              depthWrite={false}
-              opacity={0}
-              fog={false}
+            ) : (
+              <group position-y={t.h + 2} visible={!hide}>
+                <group position-z={0.2}>
+                  {headBank.map((p) => (
+                    <mesh key={p.uuid} geometry={p.geometry} material={p.material} />
+                  ))}
+                </group>
+                <mesh position-z={0.4} material={faces}>
+                  <boxGeometry args={[11, 6, 1]} />
+                </mesh>
+              </group>
+            )}
+            {/* glow is a one-sided plane facing the stadium, so nothing shines out of the back */}
+            <mesh position={[0, t.h + (t.style === 'white' ? 5 : 2), 1.6]} visible={!hide}>
+              <planeGeometry args={[38, 38]} />
+              <meshBasicMaterial
+                ref={(m) => void (glows.current[i] = m)}
+                map={glowTexture}
+                blending={AdditiveBlending}
+                transparent
+                depthWrite={false}
+                opacity={0}
+                fog={false}
+              />
+            </mesh>
+            <mesh
+              position={[0, t.h + (t.style === 'white' ? 5 : 2), 1.8]}
+              rotation-x={beams[i].tilt}
+              geometry={beams[i].geometry}
+              material={beamMaterial}
+              raycast={noRaycast}
+              visible={!hide}
             />
-          </mesh>
-          <mesh
-            position={[0, t.h + (t.style === 'white' ? 5 : 2), 1.8]}
-            rotation-x={beams[i].tilt}
-            geometry={beams[i].geometry}
-            material={beamMaterial}
-            raycast={noRaycast}
-            visible={!hide}
-          />
+          </group>
           <spotLight
             ref={(l) => void (lights.current[i] = l)}
             position={[0, t.h + 2, 1]}

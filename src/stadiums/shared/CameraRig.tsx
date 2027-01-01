@@ -47,6 +47,8 @@ let introDone = false
 const OVERVIEW_ZOOM = stadium.cameraZoom
 const OV_Y = 320 / OVERVIEW_ZOOM
 const OV_Z = 380 / OVERVIEW_ZOOM
+/** the way the resting overview faces */
+const HEADING = ((stadium.heading ?? 0) * Math.PI) / 180
 
 /** Multiplies how close the view is (above 1 is closer): dolly normally, lens zoom in first-person seat view. */
 function scaleZoom(c: CC, factor: number) {
@@ -91,7 +93,7 @@ export function CameraRig() {
   const block = useStadium((s) => s.activeBlock)
   const first = useRef(true)
 
-  useEffect(() => startAmbience(stadium.flag !== 'au'), [])
+  useEffect(() => startAmbience(stadium.flag), [])
   const heard = useRef(Number.NaN)
   useFrame(({ camera }) => {
     const s = useStadium.getState()
@@ -151,7 +153,8 @@ export function CameraRig() {
     }
     if (mode === 'overview') {
       setLimits(c, 'overview')
-      if (introDone) void c.setLookAt(0, OV_Y, OV_Z, 0, 0, 0, animate)
+      if (introDone)
+        void c.setLookAt(OV_Z * Math.sin(HEADING), OV_Y, OV_Z * Math.cos(HEADING), 0, 0, 0, animate)
       else {
         // opening shot: a spin from the farthest zoom that ends exactly on the usual overview
         const endD = Math.hypot(OV_Y, OV_Z)
@@ -193,7 +196,7 @@ export function CameraRig() {
           shown += (wanted - shown) * 0.12
           const d = (from.d + (endD - from.d) * e) * shown
           placed = Math.min(c.maxDistance, Math.max(c.minDistance, d))
-          void place(from.az * (1 - e), from.polar + (endP - from.polar) * e, placed)
+          void place(from.az * (1 - e) + HEADING * e, from.polar + (endP - from.polar) * e, placed)
           if (k < 1 || Math.abs(wanted - shown) > 0.005) raf = requestAnimationFrame(step)
           else off()
         }

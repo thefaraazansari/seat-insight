@@ -1,7 +1,8 @@
 /**
  * Crowd, applause, Mumbai traffic and sea are CC0 recordings from freesound.org (public/sounds): crowd by rupertcole
  * (575763), traffic by dafiles (221639), sea by HarmonicMess (838665),
- * applause by kyles (455659).
+ * applause by kyles (455659), Munich's street and tram by krakenkraft (562128)
+ * and car horn by Brett+Butter (553150).
  * Melbourne's traffic is made here with Web Audio.
  * Browsers keep audio locked until a click, tap or key press on the site.
  */
@@ -133,7 +134,8 @@ function engine() {
 }
 
 /** The city (traffic, horns, the sea where there is one) and the crowd of a stadium, both silent until `setMix`. */
-export function startAmbience(sea: boolean) {
+export function startAmbience(place: string) {
+  const sea = place === 'in'
   const a = engine()
   const { ctx, city, crowd } = a
   const cityBus = gain(ctx, 1, city)
@@ -143,6 +145,8 @@ export function startAmbience(sea: boolean) {
     // Mumbai: recorded street and shore
     play(a, 'traffic', 0.8, cityBus, true)
     play(a, 'sea', 0.6, cityBus, true)
+  } else if (place === 'de') {
+    play(a, 'munich', 0.8, cityBus, true)
   } else {
     bed(a, 'lowpass', 220, 0.3, 0.07, cityBus) // road rumble
     bed(a, 'bandpass', 900, 0.03, 0.23, cityBus) // tyres
@@ -175,7 +179,14 @@ export function startAmbience(sea: boolean) {
     if (ctx.state === 'running') horn()
     horns = window.setTimeout(nextHorn, rand(600, 2600))
   }
-  if (!sea) nextHorn()
+  if (place === 'au') nextHorn()
+  // Munich: a recorded horn, some nearer than others
+  const nextHonk = () => {
+    if (!muted && ctx.state === 'running' && city.gain.value > 0.2)
+      play(a, 'horn', rand(0.25, 0.8), cityBus)
+    horns = window.setTimeout(nextHonk, rand(3000, 9000))
+  }
+  if (place === 'de') horns = window.setTimeout(nextHonk, rand(1000, 3000))
 
   let claps = 0
   const nextApplause = () => {

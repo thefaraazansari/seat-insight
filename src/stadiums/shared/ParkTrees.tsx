@@ -12,7 +12,7 @@ import {
   Object3D,
   Vector3,
 } from 'three'
-import { live } from './Environment'
+import { nightness } from './Environment'
 import { sway } from './surface'
 
 /** Fractal trees built by scripts/blender/models.py: three shapes, each with a coarse copy. */
@@ -80,7 +80,7 @@ export function Trees({
     [],
   )
   useFrame(() => {
-    material.emissiveIntensity = glow * Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
+    material.emissiveIntensity = glow * nightness()
   })
   useLayoutEffect(() => {
     const o = new Object3D()

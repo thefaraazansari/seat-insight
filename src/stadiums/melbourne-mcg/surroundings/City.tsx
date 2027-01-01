@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   BufferGeometry,
   Color,
@@ -20,21 +20,23 @@ import {
   hash1,
   LAMP_SPACING,
   lampGeometry,
-  night,
   OW_W,
   ribbon,
+  roadGeometry,
   roadMaterial,
   StreetLamps,
   toShape,
-  useCityReady,
+  useOsm,
 } from '../../shared/city'
 import { outerRadiusAt } from '../../current'
 import { Birds, Fireworks, Gates } from '../../shared/Extras'
 import { surface } from '../../shared/surface'
 import { Trees } from '../../shared/ParkTrees'
-import { live } from '../../shared/Environment'
+import { live, nightness } from '../../shared/Environment'
 import { Traffic, type Piece } from '../../shared/Traffic'
-import { Railway } from './Railway'
+import { Railway } from '../../shared/Railway'
+
+const RIVER = new Color('#2b6b94')
 
 // OpenStreetMap-derived scene (see scripts/build_osm.py): buildings, roads, parks, river, trees around the MCG.
 interface Osm {
@@ -327,11 +329,7 @@ const ovalLine = (p: number[]) => {
 }
 
 export function City() {
-  const [osm, setOsm] = useState<Osm | null>(null)
-  useEffect(() => {
-    void import('../data/osm.json').then((m) => setOsm(m.default as unknown as Osm))
-  }, [])
-  useCityReady(osm)
+  const osm = useOsm<Osm>(() => import('../data/osm.json'))
 
   const geo = useMemo(() => {
     if (!osm) return null
@@ -635,14 +633,7 @@ export function City() {
     for (const q of rails2)
       ribbon(q.p, 0.18, 0, railCol, 0, false, pos, col, litA, sA, uA, wA, q.ys)
     const pierGeo = piers.length ? mergeGeometries(piers, false) : null
-    const roads = new BufferGeometry()
-    roads.setAttribute('position', new Float32BufferAttribute(pos, 3))
-    roads.setAttribute('color', new Float32BufferAttribute(col, 3))
-    roads.setAttribute('rlit', new Float32BufferAttribute(litA, 1))
-    roads.setAttribute('rs', new Float32BufferAttribute(sA, 1))
-    roads.setAttribute('ru', new Float32BufferAttribute(uA, 1))
-    roads.setAttribute('rw', new Float32BufferAttribute(wA, 1))
-    roads.computeVertexNormals()
+    const roads = roadGeometry(pos, col, litA, sA, uA, wA)
 
     const merge = (gs: BufferGeometry[]) => (gs.length ? mergeGeometries(gs, false) : null)
     const parks = merge(osm.g.filter((q) => !q.w).map((q) => flatGeo(q.p)))
@@ -876,13 +867,13 @@ export function City() {
   }, [])
 
   useFrame(() => {
-    const n = night()
+    const n = nightness()
     const sh = mats.b.userData.sh
     if (sh) sh.uniforms.uNight.value = n
     const rsh = mats.r.userData.sh
     if (rsh) rsh.uniforms.uNight.value = n
     mats.water.emissiveIntensity = 0.45 * (1 - n * 0.8)
-    mats.water.color.copy(live.horizon).lerp(new Color('#2b6b94'), 0.8)
+    mats.water.color.copy(live.horizon).lerp(RIVER, 0.8)
   })
 
   const mode = useStadium((s) => s.mode)

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { linkedSeat, syncSeatUrl } from './stadiums/seatLink'
-import { loadScene, preloadStadium, seatLabel, STANDS } from './stadiums/current'
+import { loadScene, preloadStadium, seatLabel, STANDS, stadium } from './stadiums/current'
 import { zoomBy } from './stadiums/shared/CameraRig'
 import { SoundButton } from './sound/SoundButton'
 import { useStadium } from './store/useStadium'
@@ -14,8 +14,10 @@ import { PRIMARY } from './ui/styles'
 import { Cover } from './ui/Cover'
 import { Loading } from './ui/Loading'
 import { TimeToggle } from './ui/TimeToggle'
+import { Icon } from './ui/Icon'
 import { Tooltip } from './ui/Tooltip'
 
+document.title = `SeatInsight | ${stadium.name} | ${stadium.city}`
 linkedSeat()
 useStadium.subscribe(syncSeatUrl)
 preloadStadium() // start fetching the city data in parallel with the scene code
@@ -129,28 +131,17 @@ export default function App() {
             title="Choose another stadium"
             className="glass pointer-events-auto rounded-full px-4 py-2 text-sm font-semibold tracking-tight text-ink no-underline active:scale-[.97]"
           >
-            Sight<span className="text-accent">Screen</span>
+            Seat<span className="text-accent">Insight</span>
           </a>
           <div className="pointer-events-auto flex items-center gap-1 sm:gap-2">
             {canTour && (
               <button
                 onClick={() => useStadium.getState().setTouring(true)}
-                aria-label="City view"
+                aria-label="Drone view"
                 className="glass flex cursor-pointer items-center gap-1.5 self-stretch whitespace-nowrap rounded-full !bg-accent px-3 py-2 text-sm font-semibold !text-accent-ink hover:brightness-110 active:scale-[.97] sm:px-4"
               >
-                <svg
-                  aria-hidden
-                  viewBox="0 0 24 24"
-                  className="size-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M3 7h12v10H3zM15 10.5 21 7v10l-6-3.5" />
-                </svg>
-                <span className="hidden sm:inline">City View</span>
+                <Icon d="M3 7h12v10H3zM15 10.5 21 7v10l-6-3.5" />
+                <span className="hidden sm:inline">Drone View</span>
               </button>
             )}
             <TimeToggle />

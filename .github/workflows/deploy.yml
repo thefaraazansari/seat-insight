@@ -22,6 +22,10 @@ jobs:
       - run: node --experimental-strip-types src/ui/spring.check.ts
       - run: node --experimental-strip-types src/ui/seatFacts.check.ts
       - run: node --experimental-strip-types src/sound/mix.check.ts
+      - run: node --experimental-strip-types src/stadiums/shared/tourTiming.check.ts
+      - run: node --experimental-strip-types src/stadiums/allianz-arena-munich/play.check.ts
+      - run: node --experimental-strip-types src/stadiums/allianz-arena-munich/net.check.ts
+      - run: node --experimental-strip-types src/stadiums/allianz-arena-munich/surroundings/routes.check.ts
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -61,4 +65,4 @@ jobs:
             IFS=. read -r major minor patch <<< "${last#v}"
             next="v$major.$minor.$((patch + 1))"
           fi
-          gh release create "$next" --target "$GITHUB_SHA" --title "SightScreen $next" --generate-notes
+          gh release create "$next" --target "$GITHUB_SHA" --title "SeatInsight $next" --generate-notes
