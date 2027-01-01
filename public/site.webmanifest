@@ -1,6 +1,6 @@
 {
-  "name": "SightScreen",
-  "short_name": "SightScreen",
+  "name": "SeatInsight",
+  "short_name": "SeatInsight",
   "description": "Preview the view from your seat in 3D before you book cricket tickets.",
   "start_url": "./",
   "scope": "./",

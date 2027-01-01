@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="public/favicon.svg" alt="" width="72">
+<img src="public/favicon.svg" alt="" width="110">
 
-# SightScreen
+# SeatInsight
 
 **See your seat's view before you buy the ticket.**
 
-[![Deploy](https://github.com/thefaraazansari/sightscreen/actions/workflows/deploy.yml/badge.svg)](https://github.com/thefaraazansari/sightscreen/actions/workflows/deploy.yml)
+[![Deploy](https://github.com/thefaraazansari/seat-insight/actions/workflows/deploy.yml/badge.svg)](https://github.com/thefaraazansari/seat-insight/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=white)](https://react.dev)
 [![Three.js](https://img.shields.io/badge/Three.js-0.187-000000?logo=threedotjs&logoColor=white)](https://threejs.org)
@@ -14,20 +14,21 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-06b6d4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)](https://vitejs.dev)
 
-### [🏟️ Live Demo](https://thefaraazansari.github.io/sightscreen/)
+### [🏟️ Live Demo](https://thefaraazansari.github.io/seat-insight/)
 
 </div>
 
-Buying a ticket usually means guessing from a flat seating chart, and you only learn about a blocked view or a long throw to the pitch once you are in your seat. SightScreen is an interactive 3D seat-view previewer for cricket stadiums that removes the guesswork. Nothing to install and no account needed.
+Buying a ticket usually means guessing from a flat seating chart, and you only learn about a blocked view or a long throw to the pitch once you are in your seat. SeatInsight is an interactive 3D seat-view previewer for cricket and football stadiums that removes the guesswork. Nothing to install and no account needed.
 
 ## Features
 
-- 🏟️ **Stadiums in 3D**: Wankhede Stadium and the Melbourne Cricket Ground, with their surroundings
+- 🏟️ **Stadiums in 3D**: Wankhede Stadium and the Allianz Arena, with their surroundings
 - 💺 **Seat views**: Pick a stand, block and seat, then look around from exactly there, with its elevation, distance from the pitch and viewing angle
 - 🏏 **Watch a six**: See a ball hit from the pitch all the way to your seat
-- 🎥 **City view**: A drone flight over the city and the stadium
+- ⚽ **Watch a goal**: At the Allianz Arena, follow a shot into the net from your seat
+- 🎥 **Drone View**: A drone flight over the city and the stadium
 - 🔊 **Sound**: Crowd, applause, traffic and sea, depending on where you are, with a mute button
-- 🌗 **Day, evening and night** lighting
+- 🌗 **Afternoon, evening and night** lighting
 - 🌳 **Living surroundings**: Soft shadows, flowing water, swaying fractal trees, drifting clouds, a match being played, a waving crowd, birds by day and fireworks at night
 - 🎟️ **Booking links** to ticket sites once you find a seat
 - 🔗 **Shareable links** that remember the stadium, time of day and seat
@@ -36,29 +37,27 @@ Buying a ticket usually means guessing from a flat seating chart, and you only l
 <table>
   <tr>
     <td align="center">
-      <img src="docs/previews/stadium.jpg" alt="Wankhede Stadium overview at night with the list of stands" width="420"><br>
-      🏏 Wankhede Stadium · Night
+      <img src="docs/previews/stadium.jpg" alt="Wankhede Stadium overview in the evening with the stadium card collapsed" width="420"><br>
+      🏏 Wankhede Stadium · Evening
     </td>
     <td width="40"></td>
     <td align="center">
-      <img src="docs/previews/seat-view.jpg" alt="View of the pitch from a Wankhede seat at night, with booking links" width="420"><br>
-      💺 Wankhede seat view · Night
+      <img src="docs/previews/seat-view.jpg" alt="View of the pitch from a Wankhede seat in the evening, with booking links" width="420"><br>
+      💺 Wankhede seat view · Evening
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="docs/previews/mcg-evening.jpg" alt="Melbourne Cricket Ground overview in the evening with the list of stands" width="420"><br>
-      🏏 Melbourne Cricket Ground · Evening
+      <img src="docs/previews/allianz-night.jpg" alt="Allianz Arena overview at night with the stadium card collapsed" width="420"><br>
+      ⚽ Allianz Arena · Night
     </td>
     <td width="40"></td>
     <td align="center">
-      <img src="docs/previews/mcg-seat-evening.jpg" alt="View of the pitch from a Melbourne Cricket Ground seat in the evening, with booking links" width="420"><br>
-      💺 MCG seat view · Evening
+      <img src="docs/previews/allianz-seat-night.jpg" alt="View of the pitch from an Allianz Arena seat at night, with booking links" width="420"><br>
+      💺 Allianz Arena seat view · Night
     </td>
   </tr>
 </table>
-
-<div align="center">🚧 <b>More stadiums coming soon</b></div>
 
 ## Tech Stack
 
@@ -77,8 +76,8 @@ Buying a ticket usually means guessing from a flat seating chart, and you only l
 1. Clone the repo and enter it:
 
 ```sh
-git clone https://github.com/thefaraazansari/sightscreen.git
-cd sightscreen
+git clone https://github.com/thefaraazansari/seat-insight.git
+cd seat-insight
 ```
 
 2. Install dependencies:
@@ -115,7 +114,7 @@ Every push to `main` runs the workflow in `.github/workflows/deploy.yml`. It has
 
 1. **Build.** Checks out the code, installs dependencies with `npm ci` on Node 22, runs the lint and self-checks and `npm run build`, and uploads `dist/` as the Pages artifact.
 2. **Deploy.** Publishes that artifact to GitHub Pages, which updates the live site.
-3. **Release.** Creates a GitHub release with auto-generated notes. It is named `SightScreen vX.Y.Z` and tagged `vX.Y.Z`. The workflow finds the latest `v1.*.*` tag and raises the patch number by one. The first release is `v1.0.0`.
+3. **Release.** Creates a GitHub release with auto-generated notes. It is named `SeatInsight vX.Y.Z` and tagged `vX.Y.Z`. The workflow finds the latest `v1.*.*` tag and raises the patch number by one. The first release is `v1.0.0`.
 
 A push that arrives while a run is in progress waits for it to finish instead of cancelling it. If several pushes arrive during one run, only the newest one waits and the older ones are skipped, so they get no release of their own. A failed build or deploy means no release is created.
 
@@ -127,4 +126,4 @@ One-time setup: in the repo go to Settings → Pages → Source and choose **Git
 
 ---
 
-<div align="center">⭐ Star the repo if SightScreen helped you pick a seat · Made with ❤️ by Faraaz Ansari</div>
+<div align="center">⭐ Star the repo if SeatInsight helped you pick a seat · Made with ❤️ by Faraaz Ansari</div>
