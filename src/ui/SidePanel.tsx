@@ -1,6 +1,7 @@
 import { SEATS, STANDS, stadium } from '../stadiums/current'
 import { useStadium } from '../store/useStadium'
 import { Collapse } from './Collapse'
+import { CountryFlag } from './Flags'
 import { PanelToggle } from './PanelToggle'
 import { PRIMARY } from './styles'
 
@@ -23,8 +24,8 @@ function Overview() {
         <b className="text-ink">{n(cap)}</b> seats across {STANDS.length} stands. Hover a stand to
         preview, click to open it.
       </p>
-      {/* one swipeable row on phones, a grid on wider screens */}
-      <ul className="flex gap-1.5 overflow-x-auto md:grid md:grid-cols-4">
+      {/* a list that scrolls up and down on phones, a grid on wider screens */}
+      <ul className="flex max-h-[20vh] flex-col gap-1.5 overflow-y-auto overscroll-contain md:grid md:max-h-none md:grid-cols-4 md:overflow-visible">
         {ORDER.map((id) => STANDS[id]).map((s) => (
           <li key={s.id} className="shrink-0">
             <button
@@ -96,16 +97,18 @@ export function SidePanel() {
         draggable
         header={
           <div className="flex items-center justify-between gap-3 px-1.5">
-            <h1 className="text-accent">
-              <span
-                className="text-xl tracking-[-0.01em] md:text-2xl"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                {stadium.shortName ?? stadium.name}
+            {/* flag and name stay together on one line; on a narrow phone the city drops below */}
+            <h1 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-accent">
+              <span className="flex items-baseline gap-2 whitespace-nowrap">
+                <CountryFlag code={stadium.flag} className="h-4 w-auto self-center md:h-[18px]" />
+                <span
+                  className="text-[min(1.25rem,5vw)] tracking-[-0.01em] md:text-2xl"
+                  style={{ fontFamily: "'DM Serif Display', serif" }}
+                >
+                  {stadium.name},
+                </span>
               </span>
-              <span className="ml-2 text-xs font-semibold tracking-wide uppercase">
-                {stadium.city}
-              </span>
+              <span className="text-xs font-semibold tracking-wide uppercase">{stadium.city}</span>
             </h1>
             <PanelToggle flip />
           </div>

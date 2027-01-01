@@ -7,10 +7,10 @@ import { stadium } from '../current'
 import { clockUniform, tourShot } from './surface'
 import { CRUISE, ease, pacing, RISE } from './tourTiming'
 
-const DURATION = stadium.flag === 'au' ? 42 : 35 // seconds
+const DURATION = stadium.flag === 'au' ? 42 : stadium.flag === 'de' ? 33 : 35 // seconds
 // how far along the way the drone meets the firework: over the roof at the MCG, on the last climb at Wankhede,
 // as on the low runs the burst would be on the ground
-const MEET = stadium.flag === 'au' ? 0.62 : 0.88
+const MEET = stadium.flag === 'au' ? 0.62 : stadium.flag === 'de' ? 0.55 : 0.88
 // when to fire it (share of DURATION), so it has opened a second before the drone arrives; MEET is in the
 // cruising part, so the first two terms undo the easing
 const FIRE = MEET / CRUISE + RISE / 2 - 1 / DURATION
@@ -58,8 +58,28 @@ const CITY_ROUTE = [
   [-130, 190, 340, -10, 5, 10],
 ] as const
 
+/**
+ * Munich: one smooth loop round the arena. Drop fast on the right, looking at the motorway and the trees, then hold
+ * on the arena so the view only turns as the drone does: rise to see into the bowl, dive to the trains on the west and climb back.
+ * [drone x, height, z, then the point it looks at]; the pitch is at 0, 0, 0.
+ */
+const MUNICH_ROUTE = [
+  [78, 150, 290, 200, 0, 130], // turn to the right
+  [200, 60, 200, 270, 0, 40], // the road and the trees
+  [228, 20, 75, 262, 4, -90], // low along the road
+  [222, 20, -60, 130, 10, -150], // swing round to the arena
+  [163, 90, -163, 0, 12, 0], // rise
+  [35, 160, -197, 0, 8, 0], // the pitch in view
+  [-85, 150, -181, 0, 8, 0],
+  [-213, 80, -149, 0, 12, 0], // dive
+  [-385, 38, -45, 0, 6, 0], // outside the tracks, the trains in front
+  [-350, 38, 100, 0, 6, 0],
+  [-237, 85, 199, 0, 12, 0], // climb back
+  [-160, 180, 277, 0, 5, 0],
+] as const
+
 // [from, to, extra time per metre] between waypoints (counting the start as 0): at the MCG a quick drop, then
-// quickly over the trees, easing into the turn after them
+// quickly over the trees, easing into the turn after them; in Munich faster on both ways down
 const PACE =
   stadium.flag === 'au'
     ? [
@@ -67,7 +87,12 @@ const PACE =
         [3, 6, -0.5],
         [6, 8, 0.4],
       ]
-    : []
+    : stadium.flag === 'de'
+      ? [
+          [0, 3, -0.4],
+          [7, 9, -0.4],
+        ]
+      : []
 
 /** How much of the starting framing (the lift that clears the bottom card) is kept: all at both ends, none between. */
 const cardRoom = (e: number) => {
@@ -98,7 +123,9 @@ export function CityTour({
     if (!touring || !c) return
     const eye = c.getPosition(new Vector3())
     const look = c.getTarget(new Vector3())
-    const way = (stadium.flag === 'au' ? MCG_ROUTE : CITY_ROUTE).map(
+    const route =
+      stadium.flag === 'au' ? MCG_ROUTE : stadium.flag === 'de' ? MUNICH_ROUTE : CITY_ROUTE
+    const way = route.map(
       (k) => [new Vector3(k[0], k[1], k[2]), new Vector3(k[3], k[4], k[5])] as const,
     )
     // open curves that start and end at the starting view: the first move heads straight for the first point,
@@ -142,7 +169,9 @@ export function CityTour({
     camera.position.copy(f.eye.getPoint(u))
     camera.lookAt(f.look.getPoint(u))
     // roll like a drone banking into its turns, level again at both ends
-    camera.rotateZ(0.07 * Math.sin(e * Math.PI * 6) * Math.sin(e * Math.PI))
+    // not in Munich, where the view is held steady
+    if (stadium.flag !== 'de')
+      camera.rotateZ(0.07 * Math.sin(e * Math.PI * 6) * Math.sin(e * Math.PI))
     if (controls.current) setShift(controls.current, cardRoom(e))
     if (f.t === 1) useStadium.getState().setTouring(false)
   })

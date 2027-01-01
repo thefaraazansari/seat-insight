@@ -40,7 +40,7 @@ export function Tooltip() {
     body = (
       <>
         <div className="font-semibold">
-          Block {blockName(blk.block, open)} · {TIER_NAMES[blk.tier]}
+          Block {blockName(blk.block, open, blk.tier)} · {TIER_NAMES[blk.tier]}
         </div>
         <div className="text-mute">
           {SEATS[open].blockTotal[blk.tier][blk.block]} seats · Click to zoom in

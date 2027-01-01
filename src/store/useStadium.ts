@@ -1,3 +1,4 @@
+import { pathSlug } from '../stadiums/catalog'
 import { create } from 'zustand'
 import type { TimeOfDay } from '../data/times'
 import { stadiumSlug as SLUG } from '../stadiums/catalog'
@@ -64,8 +65,8 @@ const urlTime = (): TimeOfDay => {
 }
 const syncUrl = (t: TimeOfDay) => {
   const q = new URLSearchParams(location.search)
-  q.set('stadium', SLUG)
-  q.set('view', t)
+  if (!pathSlug) q.set('stadium', SLUG) // its own path already names it
+  q.set('view', t === 'day' ? 'afternoon' : t) // 'afternoon' reads back as 'day', the fallback
   history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`)
 }
 

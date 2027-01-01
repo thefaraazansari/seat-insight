@@ -1,6 +1,6 @@
 // What both cities are built from. Each City.tsx keeps its own map rules, colours and layout.
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -14,13 +14,10 @@ import {
   Shape,
 } from 'three'
 import { useStadium } from '../../store/useStadium'
-import { glowTexture, live } from './Environment'
+import { glowTexture, nightness } from './Environment'
 import { LampPosts } from './Extras'
 import { surface } from './surface'
 import type { Piece } from './Traffic'
-
-/** How far into the night the lights are, 0 by day to 1. */
-export const night = () => Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
 
 /** width of a single one-way carriageway (OSM draws dual carriageways as two one-way ways) */
 export const OW_W: Record<string, number> = {
@@ -43,6 +40,17 @@ export const toShape = (p: number[]) => {
   for (let i = 0; i < p.length; i += 2) (i ? sh.lineTo : sh.moveTo).call(sh, p[i], -p[i + 1])
   return sh
 }
+/** The mesh of everything `ribbon` has laid into these lists, for `roadMaterial`. */
+export function roadGeometry(
+  ...lists: [number[], number[], number[], number[], number[], number[]]
+) {
+  const g = new BufferGeometry()
+  for (const [i, name] of ['position', 'color', 'rlit', 'rs', 'ru', 'rw'].entries())
+    g.setAttribute(name, new Float32BufferAttribute(lists[i], i < 2 ? 3 : 1))
+  g.computeVertexNormals()
+  return g
+}
+
 export function ribbon(
   p: number[],
   w: number,
@@ -95,7 +103,13 @@ export function ribbon(
 }
 
 /** Tells the app the city is ready: a few frames to build and compile before the cover lifts, so everything shows up together. */
-export function useCityReady(osm: unknown) {
+/** The ground's map data, fetched once; the loading veil lifts a few frames after it has been built. */
+export function useOsm<T>(load: () => Promise<{ default: unknown }>) {
+  const [osm, setOsm] = useState<T | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each ground loads its own file, once
+  useEffect(() => {
+    void load().then((m) => setOsm(m.default as T))
+  }, [])
   useEffect(() => {
     if (!osm) return
     let n = 0
@@ -105,6 +119,7 @@ export function useCityReady(osm: unknown) {
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
   }, [osm])
+  return osm
 }
 
 /** Buildings: windows glow only on walls (never roofs/terraces); each building has its own share of lit windows. */
@@ -261,7 +276,7 @@ export function StreetLamps({ lamps }: { lamps: BufferGeometry }) {
   )
   const lampRef = useRef<Group>(null)
   useFrame(() => {
-    const n = night()
+    const n = nightness()
     lampMats.head.opacity = n * 0.7
     if (lampRef.current) lampRef.current.visible = n > 0.02
   })

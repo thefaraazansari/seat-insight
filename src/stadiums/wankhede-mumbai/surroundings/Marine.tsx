@@ -17,7 +17,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { at, pushK, seawardNormals, type P } from './coast'
 import { surface } from '../../shared/surface'
 import { Trees } from '../../shared/ParkTrees'
-import { live } from '../../shared/Environment'
+import { nightness } from '../../shared/Environment'
 
 function ribbon(line: P[], widthOf: number | ((i: number) => number), y: number) {
   const pos: number[] = []
@@ -250,7 +250,7 @@ export function Marine({ coast }: { coast: P[] }) {
       tetra.current.instanceColor!.needsUpdate = true
       tetra.current.instanceMatrix.needsUpdate = true
     }
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
+    const night = nightness()
     mats.prom.emissiveIntensity = night * 0.09
     // lit by the sea-front lamps, so the shoreline stays readable at night
     mats.tetra.emissiveIntensity = night * 0.16

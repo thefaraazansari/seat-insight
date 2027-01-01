@@ -13,7 +13,7 @@ import {
   Points,
   PointsMaterial,
 } from 'three'
-import { glowTexture, live } from './Environment'
+import { glowTexture, nightness } from './Environment'
 import { useModel } from './Models'
 
 /** One stretch of road handed to the traffic: its centre line, width and one-way flag. */
@@ -45,21 +45,11 @@ const SPACING: Record<string, number> = {
   tertiary: 46,
   residential: 76,
 }
+/** Paint colours as cars are really sold: mostly greys, black and white, a few deep colours. */
 const CAR_COLORS = [
-  '#d62828',
-  '#1f6feb',
-  '#f4f4f4',
-  '#f2b705',
-  '#2a9d5c',
-  '#ff7b00',
-  '#c0c4cc',
-  '#8e44ad',
-  '#00a8a8',
-  '#e84393',
-  '#f4f4f4',
-  '#d62828',
-  '#1f6feb',
-  '#2b2f36',
+  ...['#8f949a', '#8f949a', '#8f949a', '#5b6066', '#5b6066', '#5b6066'],
+  ...['#25282d', '#25282d', '#25282d', '#eceded', '#eceded', '#eceded'],
+  ...['#bcc0c4', '#243a5e', '#243a5e', '#7d1f24', '#3d4a3f'],
 ].map((c) => new Color(c))
 const MAX_VEHICLES = 5200
 /** a lane end within this distance of another lane's start, heading the same way, continues onto it */
@@ -279,7 +269,7 @@ function nextLane(l: Lane, rnd: () => number): Lane | null {
   return l.succ.length ? l.succ[Math.floor(rnd() * l.succ.length)] : (l.pair ?? null)
 }
 
-/** `autos: false` leaves out the Indian black-and-yellow taxis and auto-rickshaws, and any black or yellow car. */
+/** `autos: false` leaves out the Indian black-and-yellow taxis and auto-rickshaws. */
 /** `headlights: false` leaves out the glowing headlight points at night. */
 export function Traffic({
   pieces,
@@ -451,7 +441,6 @@ export function Traffic({
   const tinted = useRef(new WeakSet<InstancedMesh>())
   const dummy = useMemo(() => new Object3D(), [])
   const pick = useMemo(() => rng(23), [])
-  if (import.meta.env.DEV) (window as unknown as { __veh: unknown }).__veh = vehicles
   const grid = useMemo(() => new Map<number, Vehicle[]>(), [])
   const used = useMemo<Vehicle[][]>(() => [], [])
 
@@ -462,11 +451,8 @@ export function Traffic({
       if (!m || tinted.current.has(m)) continue
       tinted.current.add(m)
       const r = rng(11)
-      const pal = autos
-        ? CAR_COLORS
-        : CAR_COLORS.filter((c) => !['f2b705', '2b2f36'].includes(c.getHexString()))
       for (const v of vehicles) {
-        const c = TINT[v.kind] ?? pal[Math.floor(r() * pal.length)]
+        const c = TINT[v.kind] ?? CAR_COLORS[Math.floor(r() * CAR_COLORS.length)]
         if (v.kind === k) m.setColorAt(v.slot, c)
       }
       m.instanceColor!.needsUpdate = true
@@ -706,7 +692,7 @@ export function Traffic({
     for (const k of KINDS)
       if (meshes.current[k]) meshes.current[k]!.instanceMatrix.needsUpdate = true
     lightGeo.attributes.position.needsUpdate = true
-    const night = Math.min(1, Math.max(0, (live.flood - 0.1) / 0.5))
+    const night = nightness()
     carSelf.value = night * 0.3
     mats.glow.opacity = night * 0.85
     if (lights.current) lights.current.visible = headlights && night > 0.02

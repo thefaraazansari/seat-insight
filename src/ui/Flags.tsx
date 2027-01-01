@@ -1,4 +1,4 @@
-/** The two flags shown on the veil and the stadium picker. `className` sets the size. */
+/** The flags shown on the veil and the stadium picker. `className` sets the size. */
 export function AusFlag({ className = 'w-28 sm:w-36' }: { className?: string }) {
   const star = (cx: number, cy: number, r: number, n: number) =>
     Array.from({ length: n * 2 }, (_, k) => {
@@ -48,6 +48,21 @@ export function AusFlag({ className = 'w-28 sm:w-36' }: { className?: string }) 
   )
 }
 
+export function DeFlag({ className = 'w-24 sm:w-32' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 5 3"
+      className={`${className} rounded-[2px] shadow-md`}
+      role="img"
+      aria-label="Flag of Germany"
+    >
+      <rect width="5" height="1" fill="#000000" />
+      <rect y="1" width="5" height="1" fill="#DD0000" />
+      <rect y="2" width="5" height="1" fill="#FFCE00" />
+    </svg>
+  )
+}
+
 export function Flag({ className = 'w-24 sm:w-32' }: { className?: string }) {
   const spokes = Array.from({ length: 24 }, (_, i) => (i * 15 * Math.PI) / 180)
   return (
@@ -75,4 +90,10 @@ export function Flag({ className = 'w-24 sm:w-32' }: { className?: string }) {
       </g>
     </svg>
   )
+}
+
+/** The flag for a stadium's `flag` code in stadiums.json. */
+export function CountryFlag({ code, className }: { code: 'in' | 'au' | 'de'; className: string }) {
+  const F = { in: Flag, au: AusFlag, de: DeFlag }[code]
+  return <F className={className} />
 }

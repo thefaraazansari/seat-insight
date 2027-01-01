@@ -1,5 +1,5 @@
 import { stadium } from '../stadiums/current'
-import { Flag, AusFlag } from './Flags'
+import { Flag, AusFlag, DeFlag } from './Flags'
 import { useStadium } from '../store/useStadium'
 import { LoadingPill } from './Loading'
 import { Clouds, Stars } from './Sky'
@@ -75,7 +75,9 @@ export function Cover() {
         style={{ opacity: ready ? 0 : 1, transition: 'opacity 0.8s' }}
       >
         <div className="glass materialize flex w-full max-w-md flex-col items-center rounded-[2.5rem] px-6 py-8 sm:max-w-xl sm:px-12 sm:py-10 short:py-4">
-          {stadium.flag === 'au' ? (
+          {stadium.flag === 'de' ? (
+            <DeFlag className="w-24 sm:w-32 short:w-16" />
+          ) : stadium.flag === 'au' ? (
             <AusFlag className="w-24 sm:w-32 short:w-16" />
           ) : (
             <Flag className="w-20 sm:w-28 short:w-14" />
