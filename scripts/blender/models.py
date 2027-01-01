@@ -93,10 +93,10 @@ def modify(o, kind, **kw):
     bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-def organic(objs, name, material, tris):
+def organic(objs, name, material, tris, voxel=0.014):
     """Fuse overlapping primitives into one smooth skin, then thin it to about `tris` triangles."""
     o = join(objs, name, material)
-    modify(o, "REMESH", mode="VOXEL", voxel_size=0.014)
+    modify(o, "REMESH", mode="VOXEL", voxel_size=voxel)
     modify(o, "SMOOTH", factor=0.6, iterations=4)
     n = len(o.data.polygons) * 2
     modify(o, "DECIMATE", ratio=min(1, tris / n))
@@ -108,82 +108,343 @@ def organic(objs, name, material, tris):
 
 
 # ---------------------------------------------------------------- players
-# Each player is a tree of joints in a straight standing pose; src/stadiums/shared/Players.tsx bends and animates them.
 THIGH, SHIN = 0.46, 0.42
-ROLES = ("fielder", "keeper", "bowler", "striker", "nonstriker", "umpire")
 
 
-def joint(name, parent, at):
-    e = bpy.data.objects.new(name, None)
-    bpy.context.collection.objects.link(e)
-    e.parent = parent
-    e.location = B(at)
-    return e
+# Players are one smooth skin over a skeleton, bent by src/stadiums/allianz-arena-munich/Match.tsx (football)
+# and src/stadiums/shared/Players.tsx (cricket).
+HIP = THIGH + SHIN
+A_POSE = 0.5  # radians the arms are held out while skinning, so they do not fuse to the body; straighten() undoes it
 
 
-def on(j, part):
-    """Hang a mesh (built around the joint's own origin) on a joint."""
-    part.parent = j
-    part.name = f"{j.name}_{part.name.split('.')[0].split('_')[-1]}"
+def limb_of(points):
+    """A smooth limb through (point, radius) pairs, so it can swell like muscle."""
+    parts = [cone(p, q, r, t, 20) for (p, r), (q, t) in zip(points, points[1:])]
+    return parts + [ball(p, r * 0.98) for p, r in points]
 
 
-def person(role):
-    bat = role in ("striker", "nonstriker")
-    kit = mat("kit", 0x2F6FD6)
-    trousers = mat("trousers", 0x2F6FD6)
-    skin = mat("skin", 0xD9A06B, 0.6)
-    arm_mat, arm_name = (kit, "kit") if bat else (skin, "skin")
-    root = joint(role, None, (0, 0, 0))
-    hips = joint(f"{role}_hips", root, (0, THIGH + SHIN, 0))
-    on(hips, organic([ball((0, 0, 0), 0.15, (1.1, 0.75, 0.8))], "trousers", trousers, 80))
-    for x, tag in ((-0.1, "L"), (0.1, "R")):
-        thigh = joint(f"{role}_thigh{tag}", hips, (x, 0, 0))
-        on(thigh, organic([ball((0, 0, 0), 0.095), cone((0, 0, 0), (0, -THIGH, 0), 0.095, 0.072)], "trousers", trousers, 160))
-        shin = joint(f"{role}_shin{tag}", thigh, (0, -THIGH, 0))
-        on(shin, organic([ball((0, 0, 0), 0.072), cone((0, 0, 0), (0, -SHIN, 0), 0.072, 0.05)], "trousers", trousers, 140))
-        if bat:
-            on(shin, join([box((0, -0.11, 0.07), (0.16, 0.54, 0.08), 0.035)], "pad", mat("pad", 0xEEEEEA, 0.6)))
-        foot = joint(f"{role}_foot{tag}", shin, (0, -SHIN, 0))
-        on(foot, join([box((0, -0.02, 0.06), (0.11, 0.08, 0.27), 0.03)], "shoe", mat("shoe", 0x1D1D22, 0.6)))
+def arm_point(side, t, z=0.0):
+    """`t` metres down the held-out arm from the shoulder; side -1 is the player's right."""
+    return (side * (0.18 + t * math.sin(A_POSE)), HIP + 0.475 - t * math.cos(A_POSE), z)
 
-    torso = joint(f"{role}_torso", hips, (0, 0, 0))
-    on(torso, organic([cone((0, 0.02, 0), (0, 0.36, 0), 0.14, 0.165), cone((0, 0.36, 0), (0, 0.52, 0), 0.165, 0.15),
-                       ball((0, 0.45, 0), 0.165, (1.3, 0.85, 0.75)), ball((0, 0.1, 0), 0.145, (1.05, 0.9, 0.75))],
-                      "kit", kit, 420))
-    head = joint(f"{role}_head", torso, (0, 0.6, 0))
-    on(head, organic([cone((0, -0.05, 0), (0, 0.12, 0), 0.05, 0.048), ball((0, 0.18, 0.01), 0.108, (0.95, 1.12, 1)),
-                      ball((0, 0.165, 0.115), 0.022)], "skin", skin, 320))
-    crown = Vector((0, 0.22, 0))
-    if role == "bowler":
-        on(head, join([ball((0, 0.225, -0.012), 0.114, (0.98, 0.85, 1))], "hair", mat("hair", 0x2A2118, 0.9)))
-    else:
-        o = ball(crown, 0.132 if bat else 0.122, (1, 0.72, 1.02))
-        o.location.z += 0.02
-        hat = [o]
-        if role == "umpire":
-            hat.append(cone(crown + Vector((0, 0.012, 0)), crown + Vector((0, 0.026, 0)), 0.2, 0.19, 20))
-        elif not bat:
-            hat.append(box(crown + Vector((0, 0.01, 0.135)), (0.15, 0.015, 0.1), 0.005))
-        on(head, join(hat, "hat", mat("hat", 0x2F6FD6, 0.5)))
-    if bat:
-        grille = [cone(crown + Vector((x, -0.02 - y, 0.135)), crown + Vector((x + 0.075, -0.02 - y, 0.135)), 0.007, 0.007, 4)
-                  for x in (-0.075, 0) for y in (0.035, 0.07, 0.105)]
-        grille += [cone(crown + Vector((x, -0.02, 0.135)), crown + Vector((x, -0.13, 0.135)), 0.007, 0.007, 4)
-                   for x in (-0.075, 0.075)]
-        on(head, join(grille, "grille", mat("grille", 0xC9CED6, 0.3, 0.8)))
 
-    for side, tag in ((-1, "L"), (1, "R")):
-        arm = joint(f"{role}_arm{tag}", torso, (side * 0.215, 0.5, 0))
-        on(arm, organic([ball((0, 0, 0), 0.082), cone((0, 0, 0), (0, -0.3, 0), 0.066, 0.048)], "kit", kit, 150))
-        fore = joint(f"{role}_fore{tag}", arm, (0, -0.3, 0))
-        on(fore, organic([ball((0, 0, 0), 0.047), cone((0, 0, 0), (0, -0.29, 0), 0.046, 0.032),
-                          ball((0, -0.29, 0), 0.052, (0.9, 1.15, 0.8))], arm_name, arm_mat, 140))
-        if side == -1 and role == "bowler":  # side -1 is the right arm of someone facing +z
-            on(fore, join([ball((0, -0.36, 0.02), 0.07)], "ball", mat("ball", 0xF4F4F2, 0.35)))
-        if side == 1 and bat:
-            grip = joint(f"{role}_bat", fore, (0, -0.29, 0))  # the bat stays in the hand
-            on(grip, join([box((0, -0.45, 0), (0.11, 0.6, 0.045), 0.018)], "blade", mat("blade", 0xE0BD7A, 0.5)))
-            on(grip, join([cone((0, -0.15, 0), (0, 0.13, 0), 0.019, 0.022, 8)], "grip", mat("grip", 0x2A2A2A)))
+def flatten(o, depth=0.76):
+    """A chest is wider than it is deep: squeeze a round tube front to back."""
+    bpy.context.view_layer.update()
+    o.matrix_world = Matrix.Scale(depth, 4, (0, 1, 0)) @ o.matrix_world
+    return o
+
+
+def app(co):
+    return Vector((co.x, co.z, -co.y))
+
+
+def place(o, turn, to):
+    """Turn a part built round the origin about the app's z axis, then move it to `to`."""
+    m = Matrix.Translation(B(to)) @ Matrix.Rotation(-turn, 4, "Y")
+    o.data.transform(m)
+    return o
+
+
+def boot():
+    """A football boot round its ankle: rounded upper, flat sole and studs."""
+    upper = organic([ball((0, -0.012, -0.018), 0.05, (0.95, 0.85, 1)), cone((0, -0.014, -0.02), (0, -0.026, 0.13), 0.05, 0.034, 20),
+                     ball((0, -0.026, 0.128), 0.037, (1.2, 0.75, 1.25)), cone((0, -0.01, -0.012), (0, 0.035, -0.012), 0.046, 0.042, 20)],
+                    "boot", mat("boot", 0x16161B, 0.35), 420, 0.006)
+    for v in upper.data.vertices:
+        v.co.z = max(v.co.z, -0.044)  # flat underneath
+    # the same outline as the boot above it, pressed flat
+    sole = organic([ball((0, -0.049, -0.018), 0.047, (0.95, 0.5, 1)), cone((0, -0.049, -0.02), (0, -0.049, 0.126), 0.047, 0.035, 20),
+                    ball((0, -0.049, 0.128), 0.037, (1.17, 0.5, 1.22))], "sole", mat("sole", 0x2A2A30, 0.4), 200, 0.005)
+    for v in sole.data.vertices:
+        v.co.z = min(-0.042, max(-0.056, v.co.z))
+    return [upper, sole]
+
+
+def hand(side, glove):
+    """Palm, four fingers and a thumb, round its elbow; a keeper's glove is the same hand padded out."""
+    k = 1.45 if glove else 1.0
+    y = -0.29
+    parts = [ball((0, y - 0.022, 0), 0.028 * k, (0.75, 1.25, 1.25)), cone((0, y + 0.03, 0), (0, y - 0.02, 0), 0.03 * k, 0.027 * k, 12)]
+    for z in (-0.026, -0.009, 0.009, 0.026):
+        tip = (0, y - 0.085 - (0.012 if glove else 0), z * k)
+        parts += [cone((0, y - 0.035, z * k), tip, 0.0095 * k, 0.008 * k, 8), ball(tip, 0.008 * k)]
+    thumb = (-side * 0.012, y - 0.055, 0.048 * k)
+    parts += [cone((0, y - 0.005, 0.02), thumb, 0.012 * k, 0.009 * k, 8), ball(thumb, 0.009 * k)]
+    name, material = ("gloves", mat("gloves", 0xF5F5F0, 0.55)) if glove else ("skin", mat("skin", 0xD9A06B, 0.55))
+    return organic(parts, name, material, 380, 0.004)
+
+
+def skeleton(role):
+    """Bones as name -> (parent, head, end of its stretch of body, girth there, half-width of the bend at its head)."""
+    sk = {"hips": (None, (0, HIP, 0), (0, HIP - 0.08, 0), 0.12, 0),
+          "torso": ("hips", (0, HIP, 0), (0, HIP + 0.54, 0), 0.14, 0.08),
+          "head": ("torso", (0, HIP + 0.558, 0), (0, HIP + 0.78, 0), 0.08, 0.04)}
+    for x, side, tag in ((-0.095, -1, "L"), (0.095, 1, "R")):
+        sk[f"thigh{tag}"] = ("hips", (x, HIP, 0), (x, SHIN, 0), 0.075, 0.09)
+        sk[f"shin{tag}"] = (f"thigh{tag}", (x, SHIN, 0), (x, 0, 0), 0.05, 0.07)
+        sk[f"foot{tag}"] = (f"shin{tag}", (x, 0, 0), (x, -0.03, 0.13), 0.04, 0.03)
+        sk[f"arm{tag}"] = ("torso", arm_point(side, 0), arm_point(side, 0.3), 0.05, 0.08)
+        sk[f"fore{tag}"] = (f"arm{tag}", arm_point(side, 0.3), arm_point(side, 0.59), 0.038, 0.06)
+    return sk
+
+
+def nearest_bone(sk, p):
+    def gap(name):
+        _, h, e, girth, _ = sk[name]
+        h, d = Vector(h), Vector(e) - Vector(h)
+        t = max(0, min(1, (p - h).dot(d) / d.length_squared))
+        return (p - h - d * t).length - girth
+
+    # the ribs under the armpit lie close to the held-out arm, but must not swing with it
+    ribs = abs(p.x) < 0.175 and p.y < HIP + 0.44
+    return min((n for n in sk if not (n.startswith("foot") or (ribs and n.startswith(("arm", "fore"))))), key=gap)
+
+
+def weights(sk, p):
+    """One bone, or two shared smoothly round the joint between them."""
+    own = nearest_bone(sk, p)
+    joints = [n for n in sk if sk[n][0] and own in (n, sk[n][0])]
+    if not joints:
+        return {own: 1}
+    child = min(joints, key=lambda n: (p - Vector(sk[n][1])).length)
+    parent, head, end, _, r = sk[child]
+    if own == parent and (p - Vector(head)).length > 2 * r:
+        return {own: 1}
+    s = (p - Vector(head)).dot((Vector(end) - Vector(head)).normalized())
+    u = max(0, min(1, (s + r) / (2 * r)))
+    w = u * u * (3 - 2 * u)
+    if own == parent and child.startswith("arm"):
+        w *= max(0, min(1, (abs(p.x) - 0.13) / 0.05))  # only the top of the shoulder goes with the arm
+    return {n: v for n, v in ((parent, 1 - w), (child, w)) if v > 0.001}
+
+
+def dress(body, sk, sleeve, long_legs):
+    """Cut the skin cleanly at every hem, then colour each piece."""
+    cuts = []  # (bone, point on the cut, direction, material before it, material after it)
+    for tag, side in (("L", -1), ("R", 1)):
+        x = side * 0.095
+        if long_legs:
+            cuts += [(f"thigh{tag}", (x, HIP, 0), (0, -1, 0), "trousers", "trousers"),
+                     (f"shin{tag}", (x, SHIN, 0), (0, -1, 0), "trousers", "trousers")]
+        else:
+            cuts += [(f"thigh{tag}", (x, HIP - 0.25, 0), (0, -1, 0), "trousers", "skin"),
+                     (f"shin{tag}", (x, SHIN - 0.09, 0), (0, -1, 0), "skin", "socks")]
+        down = (side * math.sin(A_POSE), -math.cos(A_POSE), 0)
+        if sleeve > 0.3:
+            cuts += [(f"arm{tag}", arm_point(side, 0), down, "kit", "kit"),
+                     (f"fore{tag}", arm_point(side, 0.57), down, "kit", "skin")]
+        else:
+            cuts += [(f"arm{tag}", arm_point(side, sleeve), down, "kit", "skin"),
+                     (f"fore{tag}", arm_point(side, 0), down, "skin", "skin")]
+    cuts += [("torso", (0, HIP + 0.545, 0), (0, 1, 0), "kit", "skin"), ("torso", (0, HIP + 0.03, 0), (0, 1, 0), "trousers", "kit"),
+             ("hips", (0, HIP + 0.03, 0), (0, 1, 0), "trousers", "kit")]
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    for bone, at, way, _, _ in cuts:
+        faces = [f for f in bm.faces if nearest_bone(sk, app(f.calc_center_median())) == bone]
+        geom = list({v for f in faces for v in f.verts}) + list({e for f in faces for e in f.edges}) + faces
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=B(at), plane_no=B(way))
+    names = ["skin", "kit", "trousers", "socks"]
+    body.data.materials.clear()
+    for n in names:
+        body.data.materials.append(mat(n, 0x2F6FD6 if n != "skin" else 0xD9A06B, 0.55 if n == "skin" else 0.8))
+    for f in bm.faces:
+        p = app(f.calc_center_median())
+        bone = nearest_bone(sk, p)
+        name = "skin"
+        for b_, at, way, before, after in cuts:
+            if b_ == bone:
+                over = (p - Vector(at)).dot(Vector(way)) > 0
+                name = after if over else before
+                # the torso has two cuts: the neck wins above it, the waistband below
+                if b_ == "torso" and not (over and name == "skin"):
+                    continue
+                break
+        f.material_index = names.index(name)
+        f.smooth = True
+    bm.to_mesh(body.data)
+    bm.free()
+
+
+def hem(body, at, way, reach):
+    """A narrow band round the body where it was cut by the plane through `at` facing `way`."""
+    at, way = Vector(at), Vector(way).normalized()
+    ring = [p for p in (app(v.co) for v in body.data.vertices) if abs((p - at).dot(way)) < 2e-4 and (p - at).length < reach]
+    assert len(ring) > 8, ("no cut to follow", at)
+    mid = sum(ring, Vector()) / len(ring)
+    u = (ring[0] - mid).normalized()
+    v = way.cross(u)
+    ring.sort(key=lambda p: math.atan2((p - mid).dot(v), (p - mid).dot(u)))
+    verts = [B(p + (p - mid).normalized() * 0.0025 + way * d) for p in ring for d in (-0.009, 0.009)]
+    n = len(ring)
+    faces = [(2 * i, 2 * ((i + 1) % n), 2 * ((i + 1) % n) + 1, 2 * i + 1) for i in range(n)]
+    mesh = bpy.data.meshes.new("hem")
+    mesh.from_pydata(verts, [], faces)
+    o = bpy.data.objects.new("hem", mesh)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def straighten(o, sk):
+    """Swing the held-out arms of a skinned mesh down to hang straight, which is the pose the app animates from."""
+    names = {g.index: g.name.split("_", 1)[1] for g in o.vertex_groups}
+    for v in o.data.vertices:
+        p = app(v.co)
+        moved = Vector()
+        total = 0
+        for g in v.groups:
+            bone = names[g.group]
+            q = p
+            if bone.startswith(("arm", "fore")):
+                side = -1 if bone.endswith("L") else 1
+                shoulder = Vector(arm_point(side, 0))
+                q = shoulder + Matrix.Rotation(-side * A_POSE, 3, "Z") @ (p - shoulder)
+            moved += q * g.weight
+            total += g.weight
+        v.co = B(moved / total)
+
+
+def crown(name, material, y, r, cut, front=None):
+    """A dome over the skull, open below the height `cut` (and, at the back, below `front` if given)."""
+    o = join([ball((0, y, -0.006), r, (1, 0.8, 1.08))], name, material)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    low = front if front is not None else cut
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=B((0, low, 0)),
+                           plane_no=B((0, 1, 0)), clear_inner=True)
+    if front is not None:  # open the face: drop what is in front and below the brow
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if app(f.calc_center_median()).y < cut
+                                   and app(f.calc_center_median()).z > 0.02], context="FACES")
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
+def cricket_gear(sk, n):
+    """What the cricketers put on, as separate pieces the app keeps or takes off: name -> (object, bone per vertex)."""
+    white = mat("pad", 0xEEEEEA, 0.6)
+    hat = mat("hat", 0x2F6FD6, 0.5)
+    cap = join([crown("cap", hat, n + 0.232, 0.112, n + 0.224),
+                box((0, n + 0.228, 0.125), (0.11, 0.012, 0.085), 0.005)], "cap", hat)
+    brim = join([cone((0, n + 0.226, -0.006), (0, n + 0.238, -0.006), 0.19, 0.18, 28)], "brim", hat)
+    helmet = crown("helmet", hat, n + 0.215, 0.128, n + 0.228, n + 0.14)
+    helmet = join([helmet, box((0, n + 0.232, 0.135), (0.15, 0.014, 0.07), 0.006)], "helmet", hat)
+    bars = []
+    for y in (0.09, 0.125, 0.16):
+        pts = [(-0.105, n + y, 0.05), (-0.065, n + y, 0.138), (0.065, n + y, 0.138), (0.105, n + y, 0.05)]
+        bars += [cone(a, b, 0.0045, 0.0045, 6) for a, b in zip(pts, pts[1:])]
+    bars += [cone((x, n + 0.09, 0.139), (x, n + 0.22, 0.139), 0.0045, 0.0045, 6) for x in (-0.062, 0.062)]
+    grille = join(bars, "grille", mat("grille", 0xC9CED6, 0.3, 0.8))
+    gear = {"cap": (cap, "head"), "brim": (brim, "head"), "helmet": (helmet, "head"), "grille": (grille, "head")}
+    for x, tag, side in ((-0.095, "L", -1), (0.095, "R", 1)):
+        pad = [box((x + d, SHIN - 0.1, 0.062), (0.044, 0.52, 0.05), 0.02) for d in (-0.046, 0, 0.046)]
+        pad.append(box((x, SHIN + 0.01, 0.085), (0.15, 0.11, 0.05), 0.022))  # the knee roll
+        gear[f"pad{tag}"] = (join(pad, f"pad{tag}", white), f"shin{tag}")
+        glove = hand(side, True)
+        glove = place(glove, side * A_POSE, arm_point(side, 0.3))
+        gear[f"glove{tag}"] = (glove, f"fore{tag}")
+    return gear
+
+
+def footballer(role="fielder", keeper=False, cricket=False, long_sleeves=False):
+    """Shorts, long socks, boots, bare head; a keeper gets long sleeves and gloves. A cricketer wears long trousers."""
+    skin = mat("skin", 0xD9A06B, 0.55)
+    sk = skeleton(role)
+    parts = [ball((0, HIP - 0.005, -0.008), 0.112, (1.18, 0.85, 0.86)), flatten(cone((0, HIP - 0.03, 0), (0, HIP + 0.07, 0), 0.128, 0.118, 24), 0.82)]
+    for x, side in ((-0.095, -1), (0.095, 1)):
+        def leg(y, r, z=0.0):
+            return ((x, HIP - y, z), r)
+
+        parts += limb_of([((side * 0.072, HIP - 0.01, 0), 0.07), ((side * 0.088, HIP - 0.14, 0), 0.072), leg(0.25, 0.07)])
+        parts += limb_of([leg(0.25, 0.066), leg(0.3, 0.064, 0.004), leg(0.4, 0.049), leg(THIGH, 0.052, 0.002),
+                          leg(THIGH + 0.08, 0.051, -0.006)])
+        parts += limb_of([leg(THIGH + 0.09, 0.056, -0.006), leg(THIGH + 0.15, 0.062, -0.012), leg(THIGH + 0.26, 0.046, -0.004),
+                          leg(THIGH + 0.37, 0.034), leg(HIP, 0.038)])
+        girth = [(0, 0.062), (0.08, 0.058), (0.15, 0.051), (0.22, 0.046), (0.3, 0.037), (0.38, 0.043), (0.57, 0.028)]
+        parts += limb_of([(arm_point(side, t), r * (1.12 if keeper and t > 0.2 else 1)) for t, r in girth])
+    for (y0, r0), (y1, r1) in (((-0.005, 0.133), (0.2, 0.128)), ((0.2, 0.128), (0.4, 0.155)), ((0.4, 0.155), (0.48, 0.15))):
+        parts.append(flatten(cone((0, HIP + y0, 0), (0, HIP + y1, 0), r0, r1, 32)))
+    parts += [ball((0, HIP + 0.47, -0.004), 0.09, (2.05, 0.68, 1.1)), flatten(cone((0, HIP + 0.48, 0), (0, HIP + 0.575, 0), 0.15, 0.062, 32))]
+    # the slope of muscle from neck to shoulder
+    parts += [cone((0, HIP + 0.58, -0.012), (e * 0.13, HIP + 0.495, -0.008), 0.045, 0.036, 20) for e in (-1, 1)]
+    n = HIP + 0.558  # the neck joint
+    parts += [cone((0, n - 0.05, -0.004), (0, n + 0.09, 0.005), 0.062, 0.052, 20), ball((0, n + 0.185, 0.002), 0.098, (0.93, 1.1, 1.04)),
+              ball((0, n + 0.13, 0.03), 0.066, (1.02, 0.9, 1.05)), ball((0, n + 0.108, 0.062), 0.03, (1.2, 0.8, 1)),
+              cone((0, n + 0.19, 0.092), (0, n + 0.15, 0.108), 0.008, 0.015, 10)]
+    parts += [ball((e * 0.094, n + 0.165, 0), 0.024, (0.45, 1.25, 0.9)) for e in (-1, 1)]
+    body = organic(parts, f"{role}_body", skin, 7600, 0.0065)
+    sleeve = 0.57 if keeper or long_sleeves else 0.15
+    dress(body, sk, sleeve, cricket)
+
+    def skinned(o, per_vertex):
+        groups = {n: o.vertex_groups.new(name=f"{role}_{n}") for n in sk}
+        for v in o.data.vertices:
+            for name, w in per_vertex(app(v.co)).items():
+                groups[name].add([v.index], w, "REPLACE")
+        return o
+
+    # collar, cuffs and hems in the trim colour, lying along the cuts so they bend with the skin
+    hems = [((0, HIP + 0.545, 0), (0, 1, 0), 0.14)]
+    for x, side in ((-0.095, -1), (0.095, 1)):
+        t = sleeve
+        hems.append((arm_point(side, t), (side * math.sin(A_POSE), -math.cos(A_POSE), 0), 0.085))
+        if not cricket:
+            hems += [((x, HIP - 0.25, 0), (0, -1, 0), 0.092), ((x, SHIN - 0.09, 0), (0, -1, 0), 0.085)]
+    trim = join([hem(body, *h) for h in hems], "trim", mat("trim", 0xFFFFFF, 0.8))
+    skinned(trim, lambda p: weights(sk, p))
+
+    extras = []  # stiff pieces, each tied wholly to one bone
+    for x, side, tag in ((-0.095, -1, "L"), (0.095, 1, "R")):
+        for o in boot():
+            extras.append((place(o, 0, (x, 0, 0)), f"foot{tag}"))
+        extras.append((place(hand(side, keeper), side * A_POSE, arm_point(side, 0.3)), f"fore{tag}"))
+    whites = join([ball((e * 0.032, n + 0.184, 0.094), 0.011, (1.35, 0.7, 0.6)) for e in (-1, 1)], "whites", mat("whites", 0xEDE8E2, 0.3))
+    eyes = join([ball((e * 0.031, n + 0.184, 0.1005), 0.0052, (1, 1, 0.5)) for e in (-1, 1)], "eyes", mat("eyes", 0x1A130E, 0.25))
+    brows = join([cone((e * 0.015, n + 0.205, 0.101), (e * 0.054, n + 0.207, 0.089), 0.005, 0.0035, 8) for e in (-1, 1)],
+                 "hair", mat("hair", 0x2A2118, 0.75))
+    lips = join([ball((0, n + 0.132, 0.097), 0.011, (1.9, 0.62, 0.7))], "lips", mat("lips", 0xA0605A, 0.45))
+    hair = organic([ball((0, n + 0.232, -0.008), 0.098, (0.99, 0.74, 1.07)), ball((0, n + 0.19, -0.032), 0.09, (1.02, 0.95, 0.86))],
+                   "hair", mat("hair", 0x2A2118, 0.75), 600, 0.006)
+    extras += [(o, "head") for o in (whites, eyes, brows, lips, hair)]
+    skinned(body, lambda p: weights(sk, p))
+    for o, bone in extras:
+        skinned(o, lambda p, bone=bone: {bone: 1})
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in [body, trim, *[o for o, _ in extras]]:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+
+    gear = cricket_gear(sk, n) if cricket else {}
+    for name, (o, bone) in gear.items():
+        o.name = f"{role}_{name}"
+        skinned(o, lambda p, bone=bone: {bone: 1})
+    for o in (body, *[o for o, _ in gear.values()]):
+        straighten(o, sk)
+    for tag, side in (("L", -1), ("R", 1)):
+        x = side * 0.18
+        sk[f"fore{tag}"] = (f"arm{tag}", (x, HIP + 0.175, 0), (x, HIP - 0.115, 0), 0.038, 0.06)
+
+    rig = bpy.data.objects.new(role, bpy.data.armatures.new(role))
+    bpy.context.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    bones = {}
+    for name, (parent, head, *_rest) in sk.items():
+        bone = rig.data.edit_bones.new(f"{role}_{name}")
+        bone.head = B(head)
+        bone.tail = B(head) + Vector((0, 0, 0.1))  # every bone straight up, so the app's joints are unrotated
+        bone.roll = 0
+        if parent:
+            bone.parent = bones[parent]
+        bones[name] = bone
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for o in (body, *[o for o, _ in gear.values()]):
+        o.parent = rig
+        o.modifiers.new("rig", "ARMATURE").object = rig
 
 
 # ---------------------------------------------------------------- stadium pieces
@@ -755,7 +1016,9 @@ def export(file, builders, ao=None):
     print("MODEL", file, os.path.getsize(path) // 1024, "KB", tris, "tris")
 
 
-export("players.glb", [lambda r=r: person(r) for r in ROLES], ray_ao)
+export("players.glb", [lambda: footballer("cricketer", cricket=True)], ray_ao)
+export("footballer.glb", [footballer, lambda: footballer("keeper", True),
+                          lambda: footballer("sleeves", long_sleeves=True)], ray_ao)
 export("stadium.glb", [facade_wankhede, facade_mcg, gate, truss, mast, lambda: head("headWhite", 15, 14),
                        lambda: head("headBank", 11, 6)], shade_parts)
 export("crowd.glb", [seat, fans])
